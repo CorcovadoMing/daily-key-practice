@@ -18,6 +18,7 @@ module.exports=(async()=>{
     for(const [width,height] of [[320,700],[390,844],[568,256],[768,1024],[1280,800]])for(const colorScheme of ['light','dark']){
       const page=await browser.newPage({viewport:{width,height},colorScheme,reducedMotion:'reduce'});
       await page.route('**/*',route=>route.request().url().startsWith(origin+'/')?route.continue():route.abort());
+      await page.addInitScript(()=>localStorage.setItem('daily-key-practice:experimental:key-note:major-0','既有 C 練習'));
       await page.goto(origin+'/experimental/',{waitUntil:'domcontentloaded'});
       if((await page.locator('html').getAttribute('data-appearance')==='dark')!==(colorScheme==='dark'))await page.locator('#appearance-toggle').click();
       const focus=()=>page.evaluate(()=>document.activeElement.id);
@@ -55,6 +56,34 @@ module.exports=(async()=>{
           if(next)assert.equal(tab,next);
         }
       }
+      // A nonmodal dock stays open while a keyboard user visits other regions.
+      // In that case a foreground native dialog must own the very first Escape.
+      await page.locator('#history-settings summary').focus();
+      await page.keyboard.press('Enter');
+      const tunerSettings=page.locator('#tuner-settings');
+      const notes=page.locator('dialog.practice-notes-overview');
+      const openNoteOverDock=async()=>{
+        await tunerSettings.focus();await page.keyboard.press('Enter');
+        for(let i=0;i<32&&(await focus())!=='practice-stats-note-open';i++)await page.keyboard.press('Shift+Tab');
+        assert.equal(await focus(),'practice-stats-note-open');
+        await page.keyboard.press('Enter');
+        assert.ok(await notes.isVisible());
+        assert.equal(await tunerSettings.getAttribute('aria-expanded'),'true');
+      };
+      await openNoteOverDock();
+      await page.keyboard.press('Escape');
+      await notes.waitFor({state:'detached',timeout:2000});
+      assert.equal(await focus(),'practice-stats-note-open');
+      assert.equal(await tunerSettings.getAttribute('aria-expanded'),'false');
+      await openNoteOverDock();
+      await notes.getByRole('button',{name:'編輯 C 大調 筆記'}).focus();
+      await page.keyboard.press('Enter');
+      const draft=notes.locator('textarea');
+      await draft.fill('未儲存的練習筆記');
+      await page.keyboard.press('Escape');
+      await notes.getByText('請先儲存或取消編輯。',{exact:true}).waitFor();
+      assert.equal(await draft.inputValue(),'未儲存的練習筆記');
+      assert.equal(await tunerSettings.getAttribute('aria-expanded'),'false');
       await page.close();
     }
   }finally{await browser?.close();server.close();}
