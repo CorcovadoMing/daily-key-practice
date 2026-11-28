@@ -234,8 +234,8 @@
       originGhosts.push({note,position});
       ghostPositions.push(position.semitones);
     };
-    if(interaction?.originalMap!=null){
-      const original=decodeMap(interaction.originalMap);
+    const original=interaction?.originalMap==null?null:decodeMap(interaction.originalMap);
+    if(original){
       for(const note of plotted){
         const prior=notePlacement(note.midi,original,presets);
         if(prior.string!==note.position.string)addOrigin(note,prior);
@@ -254,7 +254,11 @@
         const prior=notePlacement(midi,confirmedMap,presets);
         if(prior.string!==next.string){
           addOrigin(note,prior);
-          if(interaction?.originalMap==null)replacedByRemote.add(midi);
+          // Keep the existing local interaction for the selected pitch and
+          // any earlier staged edits, not for unrelated notes on this board.
+          const locallyEdited=original&&(midi===editableMidi||
+            JSON.stringify(original[midi])!==JSON.stringify(map[midi]));
+          if(!locallyEdited)replacedByRemote.add(midi);
         }
       }
     }
