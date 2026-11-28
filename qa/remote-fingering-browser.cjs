@@ -29,7 +29,14 @@ for(const [name, get] of [
   report.variants[name] = { files, sourceSha256, rendererSha256:sourceSha256['fingerboard.js'], stages:{}, errors:[], authUids:[], sockets:[] };
 }
 report.changedSourceFiles = source.filter(file=>report.variants.baseline.sourceSha256[file] !== report.variants.candidate.sourceSha256[file]);
-assert.deepEqual(report.changedSourceFiles,['fingerboard.js'],'expected only the renderer to differ');
+const versionOnly = b => b.toString()
+  .replace(/20\d{6}-\d{3}-experimental/g, 'release-version')
+  .replace(/fingerboard\.js\?v=20\d{6}-\d{3}/g, 'fingerboard.js?v=renderer-version');
+assert.equal(versionOnly(report.variants.baseline.files['index.html']),
+             versionOnly(report.variants.candidate.files['index.html']),
+             'website entry may differ only in release labels and renderer cache key');
+assert.deepEqual(report.changedSourceFiles.filter(f=>f!=='index.html'),['fingerboard.js'],
+                 'expected only the renderer to differ at runtime');
 function classroom(bytes) {
   const inject = (text, anchor, line) => {
     assert.equal(text.split(anchor).length, 2, `SDK hook not unique: ${anchor}`);
