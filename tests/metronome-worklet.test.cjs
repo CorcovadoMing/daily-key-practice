@@ -3,9 +3,9 @@ const html=fs.readFileSync(path.join(__dirname,'../index.html'),'utf8');
 function processor(rate=48000){let P;const messages=[];const c={sampleRate:rate,currentTime:0,AudioWorkletProcessor:class{constructor(){this.port={postMessage:m=>messages.push({...m,time:c.currentTime})};}},registerProcessor:(n,p)=>P=p};vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../metronome-worklet.js'),'utf8'),c);const p=new P();return {p,c,messages,send:d=>p.port.onmessage({data:d}),render(seconds){let peak=0;for(let i=0;i<seconds*rate/128;i++){let out=new Float32Array(128);p.process([],[[out]]);peak=Math.max(peak,...out.map(Math.abs));c.currentTime+=128/rate;}return peak;}};}
 for(const rate of [44100,48000])test(`B audio timing, accent, gain and stop at ${rate}`,()=>{const x=processor(rate);x.send({type:'start',settings:{bpm:120,count:3,accent:2,volume:100}});const peak=x.render(1.1);assert.ok(peak>.60&&peak<=.65);assert.deepEqual(x.messages.map(m=>m.beat),[1,2,3]);assert.deepEqual(x.messages.map(m=>m.accented),[false,true,false]);assert.ok(x.messages.every(m=>m.at>=m.time&&m.at-m.time<128/rate));assert.ok(Math.abs(x.messages[1].at-x.messages[0].at-.5)<=1/rate);assert.ok(Math.abs(x.messages[1].time-x.messages[0].time-.5)<.004);assert.equal(x.p.frequency,850);x.send({type:'stop'});assert.equal(x.render(.8),0);assert.equal(x.messages.length,3);});
 test('B settings changes, silence, restart and no missed-beat burst',()=>{const x=processor();x.send({type:'start'});x.render(.1);x.send({type:'configure',settings:{bpm:240,volume:0,count:2,accent:2},resetBeat:true});assert.equal(x.render(1.5),0);assert.ok(x.messages.slice(-3).every(m=>m.count===2));x.c.currentTime+=20;const count=x.messages.length;x.render(.002);assert.equal(x.messages.length,count+1);x.send({type:'stop'});x.send({type:'start',settings:{volume:100}});x.render(.1);assert.equal(x.messages.at(-1).beat,1);});
-function controller({unsupported=false,reject=false,delayed=false,device={}}={}){const elements={};const defaults={'metro-bpm':80,'metro-beats':4,'metro-accent':1,'metro-volume':100};const $=id=>elements[id]??=( {value:defaults[id],textContent:'',setAttribute(){},addEventListener(){},replaceChildren(){}} );let intervals=0,nodes=[],ramps=[],frequencies=[];let resolveModule;const modulePromise=delayed?new Promise(r=>resolveModule=r):reject?Promise.reject(new Error('missing')):Promise.resolve();class Context{constructor(){this.state='running';this.currentTime=0;this.destination={};this.audioWorklet=unsupported?null:{addModule:()=>modulePromise};}resume(){return Promise.resolve();}addEventListener(){}createOscillator(){return {frequency:{},connect(){},disconnect(){},start(time){frequencies.push({value:this.frequency.value,time});},stop(){}};}createGain(){return {gain:{setValueAtTime(){},linearRampToValueAtTime(value,time){ramps.push({value,time});},exponentialRampToValueAtTime(){}},connect(){}};}}class Node{constructor(){this.messages=[];this.port={postMessage:m=>this.messages.push(m),close:()=>this.closed=true};nodes.push(this);}connect(){this.connected=true;}disconnect(){this.connected=false;}}
+function controller({unsupported=false,reject=false,delayed=false,holdResume=false,device={}}={}){const elements={};const defaults={'metro-bpm':80,'metro-beats':4,'metro-accent':1,'metro-volume':100};const $=id=>elements[id]??=( {value:defaults[id],textContent:'',setAttribute(k,v){(writes[id]??={})[k]=v;},addEventListener(){},replaceChildren(){}} );let intervals=0,nodes=[],ramps=[],frequencies=[];let resolveModule,resolveResume,nTimer=0;const timers=new Map(),writes={};const resumePromise=holdResume?new Promise(r=>{resolveResume=r;}):Promise.resolve();const modulePromise=delayed?new Promise(r=>resolveModule=r):reject?Promise.reject(new Error('missing')):Promise.resolve();class Context{constructor(){this.state='running';this.currentTime=0;this.destination={};this.audioWorklet=unsupported?null:{addModule:()=>modulePromise};}resume(){if(holdResume)this.state='suspended';return resumePromise.then(()=>{this.state='running';});}addEventListener(){}createOscillator(){return {frequency:{},connect(){},disconnect(){},start(time){frequencies.push({value:this.frequency.value,time});},stop(){}};}createGain(){return {gain:{setValueAtTime(){},linearRampToValueAtTime(value,time){ramps.push({value,time});},exponentialRampToValueAtTime(){}},connect(){}};}}class Node{constructor(){this.messages=[];this.port={postMessage:m=>this.messages.push(m),close:()=>this.closed=true};nodes.push(this);}connect(){this.connected=true;}disconnect(){this.connected=false;}}
 const m={module:{exports:{}}};vm.runInNewContext(html.split('// SCALE_PRACTICE_START')[1].split('// SCALE_PRACTICE_END')[0],m);
-const c={window:{navigator:device,AudioContext:Context,AudioWorkletNode:Node,CelloScalePractice:m.module.exports},AudioWorkletNode:Node,$,setInterval:()=>{intervals++;return 1;},clearInterval:id=>{if(id)intervals=0;},setTimeout:()=>1,clearTimeout(){},document:{createElement:()=>({})}};vm.runInNewContext(html.slice(html.indexOf('  const Context = window.AudioContext'),html.indexOf('  let tunerRelease'))+';globalThis.api={startMetro,stopMetro};',c);return {...c,$,nodes,ramps,frequencies,resolveModule,intervals:()=>intervals};}
+const c={window:{navigator:device,AudioContext:Context,AudioWorkletNode:Node,CelloScalePractice:m.module.exports},AudioWorkletNode:Node,$,setInterval:()=>{intervals++;return 1;},clearInterval:id=>{if(id)intervals=0;},setTimeout(fn,delay){timers.set(++nTimer,{fn,delay});return nTimer;},clearTimeout(id){timers.delete(id);},document:{createElement:()=>({})}};vm.runInNewContext(html.slice(html.indexOf('  const Context = window.AudioContext'),html.indexOf('  let tunerRelease'))+';globalThis.api={startMetro,stopMetro};',c);return {...c,$,nodes,ramps,frequencies,resolveModule,resolveResume,writes,watchdogs:()=>[...timers.values()].filter(x=>x.delay===4000),expire(){for(const [id,{fn,delay}] of timers)if(delay===4000){timers.delete(id);fn();}},intervals:()=>intervals};}
 test('AudioWorklet is default with no user-facing A/B selector; stops and restarts alone',async()=>{assert.doesNotMatch(html,/id="metro-engine"/);const x=controller();await x.api.startMetro();assert.equal(x.intervals(),0);assert.equal(x.nodes[0].connected,true);x.api.stopMetro();assert.equal(x.nodes[0].connected,false);assert.equal(x.intervals(),0);await x.api.startMetro();assert.equal(x.nodes[1].connected,true);assert.equal(x.intervals(),0);});
 for(const mode of ['unsupported','reject'])test(`AudioWorklet ${mode} uses internal fallback with honest message`,async()=>{const x=controller({[mode]:true});await x.api.startMetro();assert.equal(x.intervals(),1);assert.match(x.$('metro-status').textContent,/相容節拍模式/);x.api.stopMetro();assert.equal(x.intervals(),0);await x.api.startMetro();assert.equal(x.intervals(),1);assert.match(x.$('metro-status').textContent,/相容節拍模式/);});
 test('cancel during module loading cannot start late audio',async()=>{const x=controller({delayed:true});const started=x.api.startMetro();await Promise.resolve();x.api.stopMetro();x.resolveModule();await started;assert.equal(x.intervals(),0);assert.ok(x.nodes.every(n=>!n.connected));});
@@ -79,4 +79,35 @@ test('meter picker and real accent control send a mask; changing accents preserv
  assert.equal(x.nodes[0].messages.at(-1).settings.accentMask,0b10);
  assert.equal(x.nodes[0].messages.at(-1).resetBeat,true);
  assert.doesNotMatch(html,/id="metro-beat"/);
+});
+
+const nextTurn=()=>new Promise(r=>setImmediate(r));
+test('a stalled audio resume restores Retry and clears owned playback; a late resume cannot sound',async()=>{
+ const changes=[];let route='auto';
+ const device={userAgent:'iPhone Safari',audioSession:{get type(){return route;},set type(v){changes.push(v);route=v;}}};
+ const x=controller({holdResume:true,device}),start=x.api.startMetro();
+ assert.equal(x.writes['metronome-open']['aria-pressed'],'true');
+ assert.equal(route,'playback');
+ assert.equal(x.watchdogs().length,1,'bounded audio start installed before browser settles');
+ x.expire();await start;
+ assert.equal(x.writes['metronome-open']['aria-pressed'],'false');
+ assert.match(x.$('metro-status').textContent,/逾時.*再試/);
+ assert.deepEqual(changes,['playback','auto']);
+ x.resolveResume();await nextTurn();
+ assert.equal(x.nodes.length,0);assert.equal(x.intervals(),0);
+ await x.api.startMetro();assert.equal(x.nodes.filter(n=>n.connected).length,1);x.api.stopMetro();
+});
+test('a stalled Worklet loads only one fallback, and never connects a late node',async()=>{
+ const x=controller({delayed:true}),start=x.api.startMetro();await nextTurn();
+ assert.equal(x.watchdogs().length,1,'bounded engine load');
+ x.expire();await start;
+ assert.equal(x.intervals(),1);assert.match(x.$('metro-status').textContent,/相容節拍模式/);
+ x.resolveModule();await nextTurn();
+ assert.equal(x.nodes.length,0);assert.equal(x.intervals(),1);x.api.stopMetro();assert.equal(x.intervals(),0);
+});
+test('cancelling startup removes its watchdog without notifying or starting a late playback',async()=>{
+ const x=controller({holdResume:true}),start=x.api.startMetro();assert.equal(x.watchdogs().length,1);
+ x.api.stopMetro();await start;assert.equal(x.watchdogs().length,0);
+ x.resolveResume();await nextTurn();
+ assert.equal(x.$('metro-status').textContent,'');assert.equal(x.nodes.length,0);
 });

@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#f7f6f2">
-  <meta name="site-version" content="20261129-143-experimental">
+  <meta name="site-version" content="20261129-144-experimental">
   <meta name="description" content="大提琴每日 24 調練習：12 個大調與 12 個古典旋律小調，上行升六、七級，下行恢復自然小調，支援課堂同步。">
   <title>弓弦的每日音階練習｜大提琴 24 調音階練習</title>
   <script>
@@ -1802,7 +1802,7 @@
         </div>
     </details>
   </main>
-  <footer class="container"><small class="local-audio-note">聲音與音準分析只在本機處理，不會上傳。</small><a class="footer-feedback" href="https://docs.google.com/forms/d/e/1FAIpQLSf2u4NBtitR1g2aFGlrPtaUv4qovDPYnUWk9lPy1XW8KdGshg/viewform" referrerpolicy="no-referrer">匿名意見回饋（不需登入）</a><span class="site-version" aria-label="網站版本">20261129-143-experimental · <a href="../" aria-label="返回正式版 Stable" style="color:inherit;text-decoration:underline;text-underline-offset:3px">Stable</a></span></footer>
+  <footer class="container"><small class="local-audio-note">聲音與音準分析只在本機處理，不會上傳。</small><a class="footer-feedback" href="https://docs.google.com/forms/d/e/1FAIpQLSf2u4NBtitR1g2aFGlrPtaUv4qovDPYnUWk9lPy1XW8KdGshg/viewform" referrerpolicy="no-referrer">匿名意見回饋（不需登入）</a><span class="site-version" aria-label="網站版本">20261129-144-experimental · <a href="../" aria-label="返回正式版 Stable" style="color:inherit;text-decoration:underline;text-underline-offset:3px">Stable</a></span></footer>
   <nav id="floating-practice-nav" class="practice-float" aria-label="練習清單快速跳轉" hidden>
     <span class="practice-float-title">練習清單</span>
     <div class="practice-float-list" id="floating-practice-list"></div>
@@ -7389,7 +7389,7 @@ function saveInlineFingering(id,direction,map,original='',resetAll=false){
   const clickSession = window.CelloScalePractice.clickAudioSession(window.navigator);
   const syncClickSession = () => clickSession.click((metroRunning || metroPending) && Number($('metro-volume').value)>0);
   let metroContext, metroTimer, metroRunning = false, metroPending = false, nextBeat = 0, beat = 0, metroGeneration = 0;
-  let metroWorklet = null, workletModule = null;
+  let metroWorklet = null, workletModule = null, cancelMetroStartup = null;
   // AudioWorklet is primary; the original engine is only a session-local recovery path.
   let metroFallback = false;
   const metroFallbackMessage = 'AudioWorklet 無法使用，目前使用相容節拍模式。';
@@ -7443,11 +7443,24 @@ function saveInlineFingering(id,direction,map,original='',resetAll=false){
   const metroSettings = () => ({ peakLevel: metroPeakLevel, bpm: bpm(), count: metroCount(), accentMask, volume: Math.max(0, Math.min(100, Number($('metro-volume').value) || 0)) });
   function configureWorklet(resetBeat = false) { metroWorklet?.port.postMessage({ type: 'configure', settings: metroSettings(), resetBeat }); }
   function legacyMetro() { schedule(); metroTimer = setInterval(schedule, 25); }
-  async function prepareWorklet() {
+  function loadMetroWorklet() {
     if (!metroContext.audioWorklet || !window.AudioWorkletNode) throw new Error('不支援 AudioWorklet');
     if (!workletModule) workletModule = metroContext.audioWorklet.addModule('./metronome-worklet.js?v=20261127-accents1').catch(error => { workletModule = null; throw error; });
-    await workletModule;
-    return new AudioWorkletNode(metroContext, 'practice-metronome', { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [1] });
+    return workletModule;
+  }
+  // A resume may remain pending when the browser cannot start the context.
+  // Never hold the Stop UI or our temporary playback hint indefinitely.
+  function waitMetroStartup(work, reason) {
+    let cancel, timer;
+    return new Promise((resolve, reject) => {
+      const end = error => reject(new Error(error));
+      timer = setTimeout(() => end(reason), 4000);
+      cancel = cancelMetroStartup = () => end('已取消啟動');
+      Promise.resolve(work).then(resolve, reject);
+    }).finally(() => {
+      clearTimeout(timer);
+      if (cancelMetroStartup === cancel) cancelMetroStartup = null;
+    });
   }
   const bpm = () => Math.max(30, Math.min(240, Number($('metro-bpm').value) || 80));
   function metroUI() {
@@ -7455,7 +7468,8 @@ function saveInlineFingering(id,direction,map,original='',resetAll=false){
     $('metronome-open').setAttribute('aria-label',metroRunning||metroPending?'停止節拍器':'啟用節拍器並開始打拍');
   }
   function stopMetro(message = '') {
-    metroGeneration++; metroPending = false; metroRunning = false; clearInterval(metroTimer);
+    metroGeneration++; cancelMetroStartup?.(); cancelMetroStartup = null;
+    metroPending = false; metroRunning = false; clearInterval(metroTimer);
     if (metroWorklet) { metroWorklet.port.postMessage({ type: 'stop' }); metroWorklet.disconnect(); metroWorklet.port.close(); metroWorklet = null; }
     oscillators.forEach(o => { try { o.stop(); } catch (_) {} }); oscillators.clear();
     visuals.forEach(clearTimeout); visuals.clear(); metroBeatAnimation?.cancel(); metroBeatAnimation=null; markMetroNote(0);
@@ -7486,14 +7500,14 @@ function saveInlineFingering(id,direction,map,original='',resetAll=false){
   }
   async function startMetro() {
     if (metroRunning||metroPending) { stopMetro(); return; }
-    const generation = ++metroGeneration; metroPending=true; metroUI(); syncClickSession();
+    const generation = ++metroGeneration; metroPending=true; $('metro-status').textContent = ''; metroUI(); syncClickSession();
     try {
       if (!Context) throw new Error('此瀏覽器不支援 Web Audio');
       if (!metroContext) {
         metroContext = new Context();
         metroContext.addEventListener('statechange', () => { if (metroRunning && metroContext.state !== 'running') stopMetro('音訊已暫停，請再次按開始。'); });
       }
-      await metroContext.resume();
+      await waitMetroStartup(metroContext.resume(),'音訊啟動逾時，請再試一次。');
       if (generation !== metroGeneration) return;
       if (metroContext.state !== 'running') throw new Error('請點擊開始以啟用聲音');
       metroPending=false; metroRunning = true; beat = 0; nextBeat = metroContext.currentTime + 0.05;
@@ -7501,9 +7515,10 @@ function saveInlineFingering(id,direction,map,original='',resetAll=false){
       if (!metroFallback) {
         metroPending = true; metroRunning = false; metroUI();
         try {
-          const node = await prepareWorklet();
-          if (generation !== metroGeneration) { node.port.close(); return; }
-          if (metroContext.state !== 'running') { node.port.close(); throw new Error('音訊已暫停'); }
+          await waitMetroStartup(loadMetroWorklet(),'節拍引擎載入逾時');
+          if (generation !== metroGeneration) return;
+          if (metroContext.state !== 'running') { stopMetro('音訊已暫停，請再次按開始。'); return; }
+          const node = new AudioWorkletNode(metroContext, 'practice-metronome', { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [1] });
           metroWorklet = node; metroPending = false; metroRunning = true;
           node.port.onmessage = ({ data }) => {
             if (metroWorklet === node && metroRunning) queueMetroBeat(data.beat,data.count,data.accented,data.at);
@@ -7518,6 +7533,7 @@ function saveInlineFingering(id,direction,map,original='',resetAll=false){
           return;
         } catch (error) {
           if (generation !== metroGeneration) return;
+          if (metroContext.state !== 'running') { stopMetro('音訊已暫停，請再次按開始。'); return; }
           if (metroWorklet) { metroWorklet.disconnect(); metroWorklet.port.close(); metroWorklet = null; }
           metroFallback = true; $('metro-status').textContent = metroFallbackMessage;
           metroPending = false; metroRunning = true; nextBeat = metroContext.currentTime + 0.05; metroUI();
