@@ -880,3 +880,23 @@ test('reviewed F-major shift adds listening and the actual written lead-in throu
  a.doesNotMatch(f.planSuggestion({...p,restored:true,currentPlan:p,values:singleOnly}).action,/手還沒移動時/);
  a.equal(f.network,0);
 });
+
+test('per-take pitch detail is local, collapsed, honest about missing slots and absent on restore',async()=>{
+ const cache={},f=setup(cache);
+ a.equal(f.panel.find('practice-pitch-details'),undefined);
+ await f.press();f.ready();
+ a.equal(f.panel.find('practice-pitch-details'),undefined);
+ for(let i=0;i<3;i++)f.play(f.target[i],i===0?-13:3);
+ await f.press();
+ const details=f.panel.find('practice-pitch-details');
+ a.equal(details.tag,'details');
+ a.equal(Boolean(details.open),false);
+ const text=flatText(details);
+ a.match(text,/最近 1 輪.*C2：中位 -13¢，僅一次，不計波動（1 筆）/);
+ a.match(text,/F2：未辨識/);
+ a.match(text,/同音上下行：沒有可配對的讀值/);
+ a.match(text,/不是測到的手部動作或偏差原因/);
+ a.doesNotMatch(f.advise(),/本次音準明細/);
+ a.equal(setup(cache).panel.find('practice-pitch-details'),undefined);
+ a.equal(f.network,0);
+});

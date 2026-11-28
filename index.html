@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#f7f6f2">
-  <meta name="site-version" content="20261129-144-experimental">
+  <meta name="site-version" content="20261129-145-experimental">
   <meta name="description" content="大提琴每日 24 調練習：12 個大調與 12 個古典旋律小調，上行升六、七級，下行恢復自然小調，支援課堂同步。">
   <title>弓弦的每日音階練習｜大提琴 24 調音階練習</title>
   <script>
@@ -717,6 +717,11 @@
     .student-note-actions{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:8px}
     :root dialog .student-note-actions>.room-action.note-clear-content{margin-inline-end:auto;min-inline-size:44px;color:var(--ui-danger,#a8313a)}
     /* Appearance changes are display-only; printed notation uses the original light palette. */
+    .practice-pitch-details{margin-top:12px;padding:0 12px;border:1px solid color-mix(in srgb,currentColor 21%,transparent);border-radius:12px;min-width:0}
+    .practice-pitch-details summary{display:list-item;align-content:center;cursor:pointer;min-height:44px;font-weight:650}
+    .practice-pitch-details :is(h4,p){margin:8px 0}
+    .practice-pitch-details ul{margin:0 0 12px;padding-inline-start:1.4em}
+    .practice-pitch-details li{overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
     .display-settings{display:flex;flex-direction:column;align-items:flex-end;gap:10px}
     @media(max-width:810px){.display-settings{flex-direction:row;align-items:center;justify-content:space-between}}
     @media screen{
@@ -1802,7 +1807,7 @@
         </div>
     </details>
   </main>
-  <footer class="container"><small class="local-audio-note">聲音與音準分析只在本機處理，不會上傳。</small><a class="footer-feedback" href="https://docs.google.com/forms/d/e/1FAIpQLSf2u4NBtitR1g2aFGlrPtaUv4qovDPYnUWk9lPy1XW8KdGshg/viewform" referrerpolicy="no-referrer">匿名意見回饋（不需登入）</a><span class="site-version" aria-label="網站版本">20261129-144-experimental · <a href="../" aria-label="返回正式版 Stable" style="color:inherit;text-decoration:underline;text-underline-offset:3px">Stable</a></span></footer>
+  <footer class="container"><small class="local-audio-note">聲音與音準分析只在本機處理，不會上傳。</small><a class="footer-feedback" href="https://docs.google.com/forms/d/e/1FAIpQLSf2u4NBtitR1g2aFGlrPtaUv4qovDPYnUWk9lPy1XW8KdGshg/viewform" referrerpolicy="no-referrer">匿名意見回饋（不需登入）</a><span class="site-version" aria-label="網站版本">20261129-145-experimental · <a href="../" aria-label="返回正式版 Stable" style="color:inherit;text-decoration:underline;text-underline-offset:3px">Stable</a></span></footer>
   <nav id="floating-practice-nav" class="practice-float" aria-label="練習清單快速跳轉" hidden>
     <span class="practice-float-title">練習清單</span>
     <div class="practice-float-list" id="floating-practice-list"></div>
@@ -3667,6 +3672,76 @@ function packFullTrace(trace, {countPrompt, budget=3000, encoder, unbounded=fals
   }
   const visibleAdvice=line=>line.startsWith(bowAdvicePrefix)?line.slice(bowAdvicePrefix.length):line;
 
+  const takePitchStats=(()=>{
+    const finiteCents=v=>typeof v==='number'&&Number.isFinite(v)&&Math.abs(v)<=50+1e-7;
+    const finiteMidi=x=>Number.isInteger(x)&&x>=0&&x<=127;
+    const median=values=>{
+     const a=values.slice().sort((x,y)=>x-y);const m=Math.floor(a.length/2);
+     return !a.length?null:a.length%2?a[m]:(a[m-1]+a[m])/2;
+    };
+    function stats(x){
+     const m=median(x);
+     return {n:x.length,medianCents:m,madCents:x.length>=2?median(x.map(v=>Math.abs(v-m))):null,
+      low:x.filter(v=>v<0).length,high:x.filter(v=>v>0).length};
+    }
+    const reviewed=x=>x?.reviewed===true&&['C','G','D','A'].includes(x.string);
+    function edgeKind(from,to,i,validPlan){
+     if(!validPlan||!reviewed(from?.plan)||!reviewed(to?.plan))return 'unknown';
+     if(from.plan.string!==to.plan.string)return 'planned-crossing';
+     const hint=to.edge?.reviewed===true&&to.edge.from===i-1?to.edge:null;
+     if(hint?.shift)return 'planned-shift';
+     if(hint?.extension)return 'planned-extension';
+     if(Number.isInteger(from.plan.anchor)&&Number.isInteger(to.plan.anchor))
+      return from.plan.anchor===to.plan.anchor?'same-position':'unknown';
+     return 'unknown';
+    }
+    function analyze(target, rounds, visiblePlan){
+     if(!Array.isArray(target)||target.length<2||target.some(s=>!finiteMidi(s?.midi)||!['up','down'].includes(s.direction)))
+      throw new RangeError('need exact target including direction');
+     if(!Array.isArray(rounds))throw new RangeError('need bounded current take rounds');
+     // The real planDiagnostics already takes the last eight current rounds.
+     // Deduplicate IDs defensively; no carried wrap tonic may be provided by caller.
+     const rows=new Map();
+     for(const r of rounds.slice(-8)){
+      if((typeof r?.id!=='number'&&typeof r?.id!=='string')||!Array.isArray(r.values)||r.values.length!==target.length)continue;
+      rows.set(r.id,rows.has(r.id)?null:r.values);
+     }
+     const takes=[...rows.values()].filter(Boolean);
+     const plan=visiblePlan?.source==='confirmed/visible plan'&&visiblePlan.slots?.length===target.length&&
+        visiblePlan.slots.every((s,i)=>s?.midi===target[i].midi&&s?.direction===target[i].direction)?visiblePlan.slots:null;
+     const slotSamples=target.map((_,i)=>takes.map(r=>r[i]).filter(finiteCents));
+     const notes=target.map(({midi,direction},index)=>({index,midi,direction,...stats(slotSamples[index])}));
+     const dirs=new Map();
+     target.forEach(({midi,direction},index)=>{
+      if(!dirs.has(midi))dirs.set(midi,{up:[],down:[]});
+      dirs.get(midi)[direction].push(index);
+     });
+     const paired=[];
+     for(const [midi,q] of dirs){
+      // If this target repeats a pitch within a direction, no implicit match.
+      if(q.up.length!==1||q.down.length!==1)continue;
+      const [u]=q.up,[d]=q.down;
+      paired.push({midi,up:u,down:d,delta:stats(takes.filter(r=>finiteCents(r[u])&&finiteCents(r[d])).map(r=>r[d]-r[u]))});
+     }
+     const pool=new Map();
+     const grouped=(m,key,x)=>{const a=m.get(key)||[];a.push(x);m.set(key,a);};
+     for(const [i,s] of target.entries()) for(const x of slotSamples[i])grouped(pool,`${s.direction}:${Math.floor(s.midi/12)-1}`,x);
+     const ranges=[...pool].map(([group,values])=>({group,...stats(values)}));
+     const edges=new Map(), inventory=new Map();
+     for(let i=1;i<target.length;i++){
+      const f=target[i-1],t=target[i];
+      if(f.direction!==t.direction||f.midi===t.midi)continue;
+      const kind=edgeKind(plan?.[i-1],plan?.[i],i,Boolean(plan));
+      const k=t.direction+':'+kind;inventory.set(k,(inventory.get(k)||0)+1);
+      for (const r of takes) if(finiteCents(r[i-1])&&finiteCents(r[i]))
+       grouped(edges,k,Math.sign(t.midi-f.midi)*(r[i]-r[i-1]));
+     }
+     const transitions=[...inventory].map(([group,opportunities])=>({group,opportunities,...stats(edges.get(group)||[])}));
+     return {rounds:takes.length,notes,paired,ranges,transitions};
+    }
+    return analyze;
+  })();
+
   function pitchAudit(packet){
     const slots=packet?.slots;
     if(!Array.isArray(slots)||!Array.isArray(packet?.rounds))return [];
@@ -4892,18 +4967,59 @@ function packFullTrace(trace, {countPrompt, budget=3000, encoder, unbounded=fals
       };
       const title=make('h3','scale-practice-local-coach-title','練習建議');
       const body=make('div','scale-practice-coach-tip','');body.setAttribute('role','status');
-      localCoach.append(title,adviceCaution(),body);
+      const detailsHost=make('div','','');
+      localCoach.append(title,adviceCaution(),body,detailsHost);
       let adviceState, advicePacket;
       localCoach.updateAdvice=(state,packet=null)=>{
         if(adviceState===state && advicePacket===packet)return;
         adviceState=state;advicePacket=packet;localAttempt=packet;
         localComparison=undefined;comparisonRead=false;localSlur=false;
         if(packet){showAdvice();return;}
+        detailsHost.textContent='';
         body.textContent='';
         const hint=state==='listening' ? '練習結束後，這裡會顯示本次建議。'
           : '開始練習後，這裡會顯示依本次音準與走勢整理的建議。';
         body.append(make('p','scale-practice-coach-context',hint));
       };
+      function pitchDetails(packet, wasOpen){
+        if(packet?.restored||packet?.source!=='confirmed/visible plan'||!packet.rounds?.length)return null;
+        const stats=takePitchStats(packet.slots,packet.rounds,packet);
+        if(!stats.notes.some(x=>x.n))return null;
+        const disclosure=make('details','practice-pitch-details','');
+        disclosure.open=wasOpen;
+        disclosure.append(make('summary','','本次音準明細'));
+        const sign=v=>v===null?'未量到':(Math.round(v)>0?'+':'')+String(Math.round(v))+'¢';
+        const spread=v=>v===null?'僅一次，不計波動':('波動 '+Math.round(v)+'¢');
+        const count=(q)=>q.n?'中位 '+sign(q.medianCents)+'，'+spread(q.madCents)+'（'+q.n+' 筆）':'未辨識';
+        const dir={up:'上行',down:'下行'};
+        const label=i=>{
+          const a=packet.slots[i];
+          const octave=Math.floor(a.midi/12)-1;
+          return (a.name||'音符')+octave;
+        };
+        const list=(title,values)=>{
+          if(!values.length)return;
+          const list=make('ul','','');
+          for(const v of values)list.append(make('li','',v));
+          disclosure.append(make('h4','',title),list);
+        };
+        disclosure.append(make('p','','限這次練習最近 '+stats.rounds+' 輪，只計辨識並對上的音，¢ 是音分。波動是各輪與中位數的典型差距，不是音內抖動。'));
+        for(const d of ['up','down']){
+          list(dir[d]+'逐音',stats.notes.filter(x=>x.direction===d).map(x=>label(x.index)+'：'+count(x)));
+        }
+        if(stats.paired.some(x=>x.delta.n))disclosure.append(make('p','','同音只在同一輪配對，差值＝下行減上行。'));
+        list('同音上下行',stats.paired.filter(x=>x.delta.n).map(x=>label(x.up)+'：'+sign(x.delta.medianCents)+'（'+x.delta.n+' 對）'));
+        if(!stats.paired.some(x=>x.delta.n))disclosure.append(make('p','','同音上下行：沒有可配對的讀值。'));
+        list('依音域',stats.ranges.map(x=>{
+          const [d,o]=x.group.split(':');return dir[d]+'第 '+o+' 八度：'+count(x);
+        }));
+        const names={'planned-crossing':'譜面換弦','planned-shift':'譜面換把','planned-extension':'譜面擴指','same-position':'同把位','unknown':'未標明指法'};
+        list('相鄰音程',stats.transitions.filter(x=>x.n).map(x=>{
+          const [d,k]=x.group.split(':');return dir[d]+names[k]+'：'+count(x);
+        }));
+        disclosure.append(make('p','','音程正值表示比譜面寬，負值表示較窄。換弦與換把依指法標示分組，不是測到的手部動作或偏差原因。'));
+        return disclosure;
+      }
       function showAdvice(restoreSlurFocus=false){
         if(!localAttempt)return;
         // An old pitch chart can guide today's drill, not attest to yesterday's fingering.
@@ -4917,6 +5033,7 @@ function packFullTrace(trace, {countPrompt, budget=3000, encoder, unbounded=fals
         const packet=old&&!saved?{...localAttempt,currentPlan:capturedVisiblePlan(view)}:localAttempt;
         const converted=saved?.issues?saved:saved?{issues:[saved.observation],drills:saved.action?[(saved.kind==='crossing'?bowAdvicePrefix:'')+saved.action]:[]}:practiceAdviceReport(packet);
         const report=old?{...converted,issues:converted.issues.map(line=>line.replaceAll('這是一次讀數。',''))}:converted;
+        const detailsOpen=restoreSlurFocus&&Boolean(detailsHost.querySelector?.('.practice-pitch-details')?.open);
         body.textContent='';
         if(localAttempt?.restored)body.append(make('p','scale-practice-coach-context',saved?'上次保留的建議':'依上次保留的音準圖整理'));
         const issues=(loudnessAdvice?[...report.issues,bowAdvicePrefix+loudnessAdvice.observation]:report.issues)
@@ -4996,6 +5113,9 @@ function packFullTrace(trace, {countPrompt, budget=3000, encoder, unbounded=fals
             }
           }catch{} // Optional browser-local comparison; never blocks advice.
         }
+        const pitchDisclosure=pitchDetails(localAttempt,detailsOpen);
+        detailsHost.textContent='';
+        if(pitchDisclosure)detailsHost.append(pitchDisclosure);
         const sourceIds=[...new Set(actions.flatMap(action=>action.sources))]
           .filter(id=>Object.hasOwn(coachSources,id));
         if(actions.length&&sourceIds.length){
