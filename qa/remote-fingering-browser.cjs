@@ -197,7 +197,7 @@ async function run(name, origin) {
     await select(b,48);
     const selected=await saveStage('03b-select-different-note');
     assert.equal(selected.B.notes[48].attrs['aria-pressed'],'true');
-    checkShift(selected.B,52,initial.B,selected.A,name==='baseline');
+    checkShift(selected.B,52,initial.B,selected.A,false);
     const otherString=editor(b).getByRole('button',{name:/^C 弦/});
     assert.equal(await otherString.getAttribute('aria-pressed'),'false');
     await otherString.click();
@@ -212,8 +212,8 @@ async function run(name, origin) {
     assert(different.A.editor && different.B.editor,'remote edit must not close local editor');
     assert.equal(different.A.notes[52].attrs['aria-pressed'],'true');
     assert.equal(different.B.notes[48].attrs['aria-pressed'],'true');
-    checkShift(different.A,48,initial.A,different.B,name==='baseline');
-    checkShift(different.B,52,initial.B,different.A,name==='baseline');
+    checkShift(different.A,48,initial.A,different.B,false);
+    checkShift(different.B,52,initial.B,different.A,false);
     await discard(b); await waitDraft(1); await waitRemote(a,false);
     await until(async()=> (await snapshot(a)).notes[48]?.title===initial.A.notes[48].title,'peer sees restored note');
     const oneCancelled=await saveStage('04b-one-discarded',['A','B']);
@@ -260,7 +260,15 @@ async function run(name, origin) {
     await until(async()=> (await roomMap())[52]?.f===2,'different-note first commit');
     await waitDraft(1); await waitRemote(b,false);
     assert.equal((await snapshot(b)).notes[48].finger,'3','peer draft survives unrelated confirmation');
-    await saveStage('09-different-first-confirmed',['A','B']);
+    if(name==='candidate'){
+      await until(async()=> (await snapshot(b)).notes[52]?.finger==='2','B sees unrelated confirmed note during open edit');
+    }
+    const mid=await saveStage('09-different-first-confirmed',['A','B']);
+    assert.equal(mid.B.notes[48].finger,'3');
+    assert.equal(mid.B.notes[52].finger,name==='candidate'?'2':'4');
+    assert.equal(mid.B.overlays.length,1,'only the local moved note has a ghost');
+    assert.match(mid.B.staged,/暫存 1 個音的修改/);
+
     await save(b);
     await waitDraft(0); await waitRemote(a,false);
     await Promise.all(pages.map(p=>until(async()=>{
@@ -270,6 +278,25 @@ async function run(name, origin) {
     const both=await saveStage('10-different-both-confirmed',['A','B']);
     assert.deepEqual(both.roomMap,{48:{s:0,f:3},52:{s:1,f:2}});
     assert.deepEqual(both.A.notes,both.B.notes);
+    // Undo uses a saved local state. It must not bring back an unrelated
+    // pitch's old confirmed value, or accidentally stage it for saving.
+    await select(b,48);
+    await clickFinger(b,1);
+    await select(a,52);
+    await clickFinger(a,3);
+    await save(a);
+    await until(async()=> (await roomMap())[52]?.f===3,'third unrelated confirmation');
+    await waitDraft(1); await waitRemote(b,false);
+    await editor(b).locator('.cello-inline-undo').click();
+    const undone=await saveStage('11-undo-after-confirmation',['A','B']);
+    assert.match(undone.B.staged,/暫存 0 個音的修改/);
+    assert.equal(undone.B.notes[48].finger,'3');
+    assert.equal(undone.B.notes[52].finger,name==='candidate'?'3':'2');
+    assert.equal(await editor(b).locator('.cello-inline-save').isDisabled(),true);
+    await b.locator(`${scale} h4`).click();
+    await waitDraft(0);
+    await until(async()=> (await snapshot(b)).notes[52]?.finger==='3','both pages after undo and exit');
+
     assert.deepEqual(result.errors.filter(e=>e.kind==='pageerror'),[]);
     result.passed=true;
   } catch (err) {

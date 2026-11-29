@@ -591,6 +591,23 @@
     function signature(map){
       return JSON.stringify(Object.entries(map).sort(([a],[b])=>Number(a)-Number(b)));
     }
+    // Follow confirmed changes to untouched pitches without changing the
+    // local edit or its undo history. Pitches present in any local delta stay
+    // anchored to the original map until their transaction finishes.
+    function refreshConfirmedDuringEdit(){
+      if(edit.dir===null)return;
+      const latest=decodeMap(mapFor(edit.dir));
+      const snapshots=[edit.pending,...edit.undo.map(item=>item.map)];
+      const known=new Set([...Object.keys(latest),...Object.keys(edit.original),
+        ...snapshots.flatMap(map=>Object.keys(map))]);
+      for(const pitch of known){
+        if(snapshots.some(map=>JSON.stringify(map[pitch])!==JSON.stringify(edit.original[pitch])))continue;
+        for(const map of [edit.original,...snapshots]){
+          if(Object.hasOwn(latest,pitch))map[pitch]={...latest[pitch]};
+          else delete map[pitch];
+        }
+      }
+    }
     function isDirty(){return edit.dir!==null&&signature(edit.original)!==signature(edit.pending);}
     function notes(dir){return dir==='arpeggio'?arpeggioNotes(mode,key,'up'):scaleNotes(mode,key,dir,PRACTICE_OCTAVES);}
     function defaultPosition(dir,midi){
@@ -1016,12 +1033,14 @@
       const next={...(incoming||{})};
       if(JSON.stringify(next)===JSON.stringify(arpeggioAnnotations))return;
       arpeggioAnnotations=next;
+      if(edit.dir==='arpeggio')refreshConfirmedDuringEdit();
       renderDirection('arpeggio');
     };
     root.updateAnnotations=(incoming)=>{
       const value=incoming&&typeof incoming==='object'?incoming:{};
       if(JSON.stringify(value)===JSON.stringify(annotations))return;
       annotations={...value};
+      if(edit.dir!=='arpeggio')refreshConfirmedDuringEdit();
       renderDirection('up');renderDirection('down');renderDirection('arpeggio');
     };
     render();
