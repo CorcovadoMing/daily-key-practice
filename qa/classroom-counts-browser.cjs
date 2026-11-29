@@ -5,7 +5,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
  const root=process.argv[2]||'.',html=fs.readFileSync(path.join(root,'index.html'),'utf8').replace(/<script type="module" src="classroom.js[^"]*"><\/script>/,'');
  const room=fs.readFileSync(path.join(root,'classroom.js'),'utf8');
  const tx=room.slice(room.indexOf('async function changeRoom(update)'),room.indexOf('  setExcludedKeys(excludedKeys) {'))+'};';
- const bridge=`const practice=window.DailyKeyPractice, ready=true, connected=true, roomRef={}, roomExpiresAt=null;
+ const bridge=`const practice=window.DailyKeyPractice, ready=true, connected=true, roomMissing=false, roomRef={}, roomExpiresAt=null;
    const waiting=[];
    const firebase={runTransaction(ref,callback,options){if(options.applyLocally)throw Error('unexpected optimistic UI');return new Promise(resolve=>waiting.push({callback,resolve}));}};
    ${tx}

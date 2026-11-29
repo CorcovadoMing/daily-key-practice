@@ -6,7 +6,7 @@ function harness(inRoom=true,launchMode="random") {
  const state={preferences:{majorCount:1,minorCount:1}};
  const e={launchMode,window:{},q:id=>(buttons[id]??={addEventListener(_,f){this.click=f;}}),state,
    sharedRoom:inRoom?{id:'sandbox',majorCount:1,minorCount:1}:null,visiblePreferences:()=>e.sharedRoom||state.preferences,
-   ready:true,connected:true,roomRef:{},roomExpiresAt:null,
+   ready:true,connected:true,roomMissing:false,roomRef:{},roomExpiresAt:null,
    practice:{showToast:s=>notices.push(s)},clamp:n=>Math.max(0,Math.min(12,n)),persist(){},renderControls(){},
    firebase:{runTransaction(ref,update,opts){assert.equal(opts.applyLocally,false);pending.push(update);return Promise.resolve({committed:true});}}};
  const roomFns=room.slice(room.indexOf('async function changeRoom(update)'),room.indexOf('  setExcludedKeys(excludedKeys) {'))+'};';

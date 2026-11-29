@@ -16,7 +16,7 @@ function pair(){
   runTransaction:async(ref,update)=>{const next=update(copy(read(ref.path)));if(next===undefined)return {committed:false};write(ref.path,next);return {committed:true};}
  };
  function client(uid){
-  const c={window:{},console,Date,Promise,JSON,database:{},firebase:sdk,ready:true,connected:true,activeId:'123456',roomExpiresAt:now+3600000,roomRef:sdk.ref(null,'rooms/123456'),editorUserId:uid,
+  const c={window:{},console,Date,Promise,JSON,database:{},firebase:sdk,ready:true,connected:true,roomMissing:false,activeId:'123456',roomExpiresAt:now+3600000,roomRef:sdk.ref(null,'rooms/123456'),editorUserId:uid,
    ownDraftRefArpeggio:null,latestOwnDraftArpeggio:null,draftDisconnectRefArpeggio:null,unsubscribeEditsArpeggio:null,draftErrorReportedArpeggio:false,draftWriteQueueArpeggio:Promise.resolve(),remotes:{},
    practice:{showToast(){},setClassroomArpeggioDrafts:(_,v)=>c.remotes=copy(v)},updateConnectionState(){}};
   vm.createContext(c);

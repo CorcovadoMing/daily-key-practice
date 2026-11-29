@@ -35,6 +35,7 @@ let connected = false;
 let activeId = null;
 let roomRef = null;
 let roomExpiresAt = null;
+let roomMissing = false;
 let unsubscribeRoom = null;
 let unsubscribeConnection = null;
 let presenceConnectionRef=null;
@@ -118,14 +119,14 @@ function stopPresence(){
 }
 
 async function markPresent(id){
- if(!ready||!connected||activeId!==id||presenceConnectionRef)return;
+ if(!ready||!connected||roomMissing||activeId!==id||presenceConnectionRef)return;
  const presenceRef=firebase.push(firebase.ref(database,'roomPresence/'+id));
  presenceConnectionRef=presenceRef;
  try{
    await firebase.onDisconnect(presenceRef).remove();
-   if(activeId!==id||!connected){
+   if(activeId!==id||!connected||roomMissing||presenceConnectionRef!==presenceRef){
      await firebase.onDisconnect(presenceRef).cancel();
-     presenceConnectionRef=null;
+     if(presenceConnectionRef===presenceRef)presenceConnectionRef=null;
      return;
    }
    await firebase.set(presenceRef,true);
@@ -174,7 +175,7 @@ function watchEdits(id){
 // Room rules require an owned existing record for a delete, so the first
 // successful SET must happen before onDisconnect.remove() is registered.
 function registerDraftPresence(id){
-  if(!ready||!connected||activeId!==id||!firebase)return;
+  if(!ready||!connected||roomMissing||activeId!==id||!firebase)return;
   if(!ownDraftRef)ownDraftRef=firebase.push(firebase.ref(database,'roomEdits/'+id));
   if(latestOwnDraft){
     latestOwnDraft={...latestOwnDraft,updatedAt:Date.now()};
@@ -182,11 +183,11 @@ function registerDraftPresence(id){
   }
 }
 function queueOwnDraftWrite(){
-  if(!ready||!connected||!activeId||!firebase||!editorUserId)return;
+  if(!ready||!connected||roomMissing||!activeId||!firebase||!editorUserId)return;
   if(!ownDraftRef)ownDraftRef=firebase.push(firebase.ref(database,'roomEdits/'+activeId));
   const ref=ownDraftRef,room=activeId,payload=latestOwnDraft;
   draftWriteQueue=draftWriteQueue.catch(()=>{}).then(async()=>{
-    if(activeId!==room||ownDraftRef!==ref||!connected)return;
+    if(activeId!==room||ownDraftRef!==ref||!connected||roomMissing)return;
     if(!payload){
       await firebase.remove(ref);
       return;
@@ -248,7 +249,7 @@ function watchEditsArpeggio(id){
 // Room rules require an owned existing record for a delete, so the first
 // successful SET must happen before onDisconnect.remove() is registered.
 function registerDraftPresenceArpeggio(id){
-  if(!ready||!connected||activeId!==id||!firebase)return;
+  if(!ready||!connected||roomMissing||activeId!==id||!firebase)return;
   if(!ownDraftRefArpeggio)ownDraftRefArpeggio=firebase.push(firebase.ref(database,'roomArpeggioEdits/'+id));
   if(latestOwnDraftArpeggio){
     latestOwnDraftArpeggio={...latestOwnDraftArpeggio,updatedAt:Date.now()};
@@ -256,11 +257,11 @@ function registerDraftPresenceArpeggio(id){
   }
 }
 function queueOwnDraftWriteArpeggio(){
-  if(!ready||!connected||!activeId||!firebase||!editorUserId)return;
+  if(!ready||!connected||roomMissing||!activeId||!firebase||!editorUserId)return;
   if(!ownDraftRefArpeggio)ownDraftRefArpeggio=firebase.push(firebase.ref(database,'roomArpeggioEdits/'+activeId));
   const ref=ownDraftRefArpeggio,room=activeId,payload=latestOwnDraftArpeggio;
   draftWriteQueueArpeggio=draftWriteQueueArpeggio.catch(()=>{}).then(async()=>{
-    if(activeId!==room||ownDraftRefArpeggio!==ref||!connected)return;
+    if(activeId!==room||ownDraftRefArpeggio!==ref||!connected||roomMissing)return;
     if(!payload){
       await firebase.remove(ref);
       return;
@@ -300,6 +301,7 @@ function leaveRoom() {
   activeId = null;
   roomRef = null;
   roomExpiresAt = null;
+  roomMissing = false;
   ready = false;
   connected = false;
   joining = false;
@@ -334,6 +336,10 @@ async function loadFirebase() {
 
 function updateConnectionState() {
   if(!activeId || !ready) return;
+  if(roomMissing) {
+    setStatus('房間已關閉或不存在。可退出後加入其他房間。');
+    return;
+  }
   if(roomExpiresAt && roomExpiresAt <= Date.now()) {
     setStatus('此房間已超過 24 小時，請建立新房間');
     return;
@@ -378,17 +384,22 @@ async function joinRoom(id) {
     activeId = id;
     roomRef = nextRef;
     roomExpiresAt = roomData.expiresAt || null;
+    roomMissing = false;
     replaceHash(id);
     practice.setClassroomRoom(id, roomData);
     unsubscribeRoom = firebase.onValue(roomRef, snapshot => {
       if(activeId !== id) return;
       const data = snapshot.val();
-      if(!data) {
-        setStatus('房間已關閉或不存在');
-        return;
+      const wasMissing=roomMissing;
+      roomMissing=!data;
+      if(data) {
+        roomExpiresAt = data.expiresAt || null;
+        practice.setClassroomRoom(id, data);
+        if(wasMissing && ready && connected){
+          void markPresent(id);
+          void registerDraftPresence(id);void registerDraftPresenceArpeggio(id);
+        }
       }
-      roomExpiresAt = data.expiresAt || null;
-      practice.setClassroomRoom(id, data);
       updateConnectionState();
     }, error => {
       if(activeId !== id) return;
@@ -398,6 +409,7 @@ async function joinRoom(id) {
       updateButtons();
     });
     unsubscribeConnection = firebase.onValue(firebase.ref(database, '.info/connected'), snapshot => {
+      if(activeId !== id) return;
       const wasConnected=connected;
       connected = snapshot.val() === true;
       if(!connected){
@@ -534,6 +546,10 @@ async function createRoom() {
 }
 
 async function changeRoom(update) {
+  if(roomMissing) {
+    practice.showToast('房間已關閉或不存在，請退出後加入其他房間');
+    return false;
+  }
   if(!ready || !connected || !roomRef) {
     practice.showToast('課堂目前無法同步，請確認網路連線');
     return false;

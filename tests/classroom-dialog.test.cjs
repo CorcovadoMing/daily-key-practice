@@ -69,7 +69,7 @@ function fixture(hash = '', useGuard = false) {
   };
   // Replace only the remote SDK loading boundary; exercise real event handlers.
   vm.runInContext(source.replace(/async function loadFirebase\(\) \{[\s\S]*?\n\}/, 'async function loadFirebase(){firebase=sdk;database={};editorUserId="device";}'), sandbox);
-  return {get,slots,roomChanges,copied,reads,writes,get focus(){return focus;},get hash(){return location.hash;},
+  return {get,slots,roomChanges,copied,reads,writes, sync:sandbox.window.classroomSync,get focus(){return focus;},get hash(){return location.hash;},
     wait(promise){waiting = promise;},
     setOnline(value){online=value;},
     failCreation(code){createError=Object.assign(new Error(code),{code});},
@@ -209,4 +209,23 @@ test('denied transaction reports a Rules rejection, not an anonymous sign-in fai
   a.match(f.get('status').textContent,/資料庫拒絕.*Firebase Rules/);
   a.doesNotMatch(f.get('status').textContent,/匿名登入/);
   a.equal(f.get('create').disabled,false);
+});
+
+test('confirmed absent room persists across reconnection; keep local context and block shared changes until another valid room snapshot', async () => {
+  const f=fixture('#room=000123'); await f.settle();
+  a.equal(f.get('status').textContent,'');
+  f.emit('rooms/000123',null);
+  a.match(f.get('status').textContent,/關閉|不存在/);
+  f.emit('.info/connected',false);
+  a.match(f.get('status').textContent,/關閉|不存在/);
+  f.emit('.info/connected',true);
+  a.match(f.get('status').textContent,/關閉|不存在/);
+  a.equal(await f.sync.changeCount('major',1),false);
+  a.deepEqual(f.writes,[]);
+  a.equal(f.roomChanges.at(-1),'000123');
+  a.equal(f.get('leave').hidden,false);
+  f.emit('rooms/000123',{});
+  a.equal(f.get('status').textContent,'');
+  a.equal(await f.sync.changeCount('major',1),true);
+  a.deepEqual(f.writes,['rooms/000123']);
 });
