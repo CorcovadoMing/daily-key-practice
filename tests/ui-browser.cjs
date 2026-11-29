@@ -335,6 +335,32 @@ async function resultButtonCheck(page){
   assert.deepEqual(await observe(),idle);
  }
 }
+async function launchDisclosureAXCheck(page,reduced){
+ const cdp=await page.context().newCDPSession(page);
+ try{
+  await cdp.send('Accessibility.enable');
+  const expanded=async name=>{
+   const {nodes}=await cdp.send('Accessibility.getFullAXTree');
+   return nodes.find(n=>n.role?.value==='DisclosureTriangle'&&n.name?.value?.startsWith(name))
+    ?.properties?.find(p=>p.name==='expanded')?.value?.value;
+  };
+  const supportsExit=await page.evaluate(()=>CSS.supports('selector(details::details-content)'));
+  for(const [id,name,child] of [['mode-settings','練習設定','input:checked'],['draw-settings','調性設定','#filter-all']]){
+   const details=page.locator('#'+id), summary=details.locator('summary');
+   assert.equal(await expanded(name),false);
+   await summary.press('Enter');
+   await page.waitForFunction(id=>{const x=document.getElementById(id);return x.open&&x.dataset.animating===undefined},id);
+   assert.equal(await expanded(name),true);
+   await details.locator(child).first().focus();
+   await page.keyboard.press('Escape');
+   const state=await details.evaluate(x=>({focus:document.activeElement===x.firstElementChild,inert:x.children[1].inert}));
+   assert.deepEqual(state,{focus:true,inert:true});
+   if(supportsExit||reduced)assert.equal(await expanded(name),false);
+   await page.waitForFunction(id=>{const x=document.getElementById(id);return !x.open&&x.dataset.animating===undefined},id);
+   assert.equal(await expanded(name),false);
+  }
+ }finally{await cdp.detach()}
+}
 async function segmentMotionCheck(page,reduced){
  await page.locator('#mode-settings-toggle').press('Space');
  await page.waitForFunction(()=>!document.querySelector('#mode-settings').hasAttribute('data-animating'));
@@ -521,6 +547,7 @@ async function extras(page,width){
     await page.goto(base+'/experimental/');
     if(dark)await page.locator('#appearance-toggle').click();
     await checkCompletion(page,reduced);
+    await launchDisclosureAXCheck(page,reduced);
     await segmentMotionCheck(page,reduced);
     if(width===390)await surfaceMotionCheck(page);
     assert.deepEqual(errors,[]);
