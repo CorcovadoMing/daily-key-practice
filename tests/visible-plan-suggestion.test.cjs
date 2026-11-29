@@ -23,6 +23,7 @@ function setup(data,search='',reject=()=>false,configurePlan=x=>x,adviceContext=
  const box=vm.createContext({document,window:{},addEventListener:(k,fn)=>events[k]=fn,performance,localStorage,URLSearchParams,location:{pathname:'/experimental/',hostname:'corcovadoming.github.io',search},
    fetch(){network++;throw Error('no network');},Worker:class{constructor(){network++;throw Error('no worker');}}});
  for(const file of ['fingering-presets.js','fingerboard.js'])vm.runInContext(fs.readFileSync(file,'utf8'),box);
+ vm.runInContext(code('PRACTICE_LOUDNESS'),box);
  vm.runInContext(code('PRACTICE_COACH'),box);vm.runInContext(code('SCALE_PRACTICE'),box);
  box.CelloPracticeCoach.service=()=>{network++;throw Error('no model');};
  const {manager,card,planSuggestion,practiceAdviceReport,measuredTrendIssues,measuredTrendMetrics}=box.CelloScalePractice,fb=box.window.CelloFingerboard;
@@ -899,4 +900,32 @@ test('per-take pitch detail is local, collapsed, honest about missing slots and 
  a.doesNotMatch(f.advise(),/本次音準明細/);
  a.equal(setup(cache).panel.find('practice-pitch-details'),undefined);
  a.equal(f.network,0);
+});
+
+test('a measured bow connection keeps all scoped drills and the third drill’s two-note bow alternative',()=>{
+ const f=setup({});
+ const advice={issues:['上行：C 空弦，偏低。','下行：D，偏高。'],drills:[
+   '上行：先用調音器確認 C 空弦。',
+   '上行：聽這組的第一音，再接回譜面。',
+   '下行：慢拉 E → D，保留前音落點。',
+ ],drillSources:[['openTuning'],['shift'],['spacing']],slur:{index:2,direction:'下行',text:'慢拉 E → D，兩音只用一弓。'}};
+ const values=f.target.map((_,i)=>i===0?-21:i===1?0:i===f.target.length-2?23:null);
+ function finish(connection){f.view.update('idle','',null,3,442,{values,final:true,mode:'single',
+  planDiagnostics:{measured:true,restored:false,practiceAdvice:advice,values,slots:f.target},
+  loudness:{connection}});}
+ finish({kind:'break',from:0,to:1,lap:1});
+ a.deepEqual(phaseNames(f),['上行','下行','運弓建議']);
+ a.match(flatText(sections(f)[1]),/慢拉 E → D，保留前音落點/);
+ a.match(flatText(sections(f)[2]),/接近安靜/);
+ const toggle=f.panel.find('scale-practice-slur-option');a.ok(toggle);
+ toggle.events.click();
+ a.match(f.advise(),/慢拉 E → D，兩音只用一弓/);
+ a.doesNotMatch(f.advise(),/慢拉 E → D，保留前音落點/);
+ a.match(f.advise(),/聽這組的第一音|接回譜面/);
+ a.match(f.advise(),/接近安靜/);
+ const steady=setup({});
+ steady.view.update('idle','',null,3,442,{values,final:true,mode:'single',
+  planDiagnostics:{measured:true,practiceAdvice:advice,values,slots:steady.target},loudness:{connection:null}});
+ a.deepEqual(phaseNames(steady),['上行','下行']);
+ a.doesNotMatch(steady.advise(),/接近安靜/);
 });

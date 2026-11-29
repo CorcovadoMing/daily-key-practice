@@ -264,6 +264,36 @@ async function adviceOrderCheck(page){
    assert.ok((v[0]+.05)/(v[1]+.05)>=4.5);
 
  }
+ await page.evaluate(()=>{
+   const scale=window.CelloScalePractice,mount=document.querySelector('#advice-test-cards');
+   const target=[36,38,40,38,36].map((midi,i)=>({midi,name:['C','D','E','D','C'][i],octave:2}));
+   const view=scale.card(document.createElement('div'),target,()=>{},'scale','browser-with-join');
+   view.element.id='browser-with-join';
+   mount.append(view.element);
+   const advice={issues:['上行：C 空弦，偏低。','下行：D，偏高。'],drills:[
+      '上行：先用調音器確認 C 空弦。','上行：聽這組的第一音，再接回譜面。',
+      '下行：慢拉 E → D，保留前音落點。'],
+      drillSources:[['openTuning'],['shift'],['spacing']],
+      slur:{index:2,direction:'下行',text:'慢拉 E → D，兩音只用一弓。'}};
+   const values=[-21,0,0,23,0];
+   view.update('idle','',null,5,442,{values,final:true,mode:'single',
+      planDiagnostics:{measured:true,practiceAdvice:advice,values,slots:target},
+      loudness:{connection:{kind:'break',from:0,to:1,lap:1}}});
+ });
+ const mixed=page.locator('#browser-with-join');
+ const grouped=phase=>mixed.locator('[data-direction="'+phase+'"]');
+ const option=mixed.getByRole('button',{name:'兩音一弓'});
+ assert.deepEqual(await mixed.locator('.scale-practice-coach-phase > h4').allTextContents(),['上行','下行','運弓建議']);
+ assert.match(await grouped('下行').innerText(),/慢拉 E → D，保留前音落點/);
+ assert.match(await grouped('運弓建議').innerText(),/接近安靜/);
+ assert.equal(await mixed.locator('ol.scale-practice-coach-drill > li').count(),4);
+ assert.ok(await mixed.evaluate(e=>[...e.querySelectorAll('ol li')].every(n=>n.getBoundingClientRect().right<=document.documentElement.clientWidth)));
+ await option.press('Space');
+ assert.equal(await option.getAttribute('aria-pressed'),'true');
+ assert.ok(await option.evaluate(e=>e===document.activeElement));
+ assert.match(await grouped('運弓建議').innerText(),/慢拉 E → D，兩音只用一弓/);
+ assert.match(await grouped('運弓建議').innerText(),/接近安靜/);
+
 }
 async function resultButtonCheck(page){
  const first=page.locator('.key-card').first();
