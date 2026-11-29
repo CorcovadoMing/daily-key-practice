@@ -526,6 +526,7 @@ async function extras(page,width){
  const base='http://127.0.0.1:'+server.address().port;
  try{
   browser=await chromium.launch({headless:true,args:['--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream'],...(process.env.CHROMIUM?{executablePath:process.env.CHROMIUM}:{})});
+  await require('./scale-history-browser.cjs')(browser,base);
   for(const [width,dark] of viewports){
    for(const [kind,resume] of [['layout',false],['layout',true],['notes',true]]){
     const page=await browser.newPage({viewport:{width,height:850},isMobile:width<500,hasTouch:width<500,reducedMotion:'reduce'});

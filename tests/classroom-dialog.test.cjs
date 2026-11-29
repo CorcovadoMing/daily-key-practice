@@ -70,6 +70,8 @@ function fixture(hash = '', useGuard = false) {
   // Replace only the remote SDK loading boundary; exercise real event handlers.
   vm.runInContext(source.replace(/async function loadFirebase\(\) \{[\s\S]*?\n\}/, 'async function loadFirebase(){firebase=sdk;database={};editorUserId="device";}'), sandbox);
   return {get,slots,roomChanges,copied,reads,writes, sync:sandbox.window.classroomSync,get focus(){return focus;},get hash(){return location.hash;},
+    replaceRoom(id, snapshot){rooms.set(id,snapshot);},
+    roomSnapshot(id){return rooms.get(id);},
     wait(promise){waiting = promise;},
     setOnline(value){online=value;},
     failCreation(code){createError=Object.assign(new Error(code),{code});},
@@ -79,6 +81,36 @@ function fixture(hash = '', useGuard = false) {
     async settle(){for(let i=0;i<12;i++) await Promise.resolve();}
   };
 }
+test('classroom fingering confirmation applies only the local note delta to the latest server map', async () => {
+  const f = fixture(), roomId = '000123', keyId = 'major-0';
+  const previous = {43:{s:1,f:1},48:{s:1,f:3}};
+  const proposed = {...previous,43:{s:1,f:2}};
+  const latest = {...previous,48:{s:1,f:4},52:{s:2,f:1}};
+  const downMap = JSON.stringify({48:{s:1,f:2}});
+  const otherKey = {upMap:JSON.stringify({45:{s:1,f:1}})};
+  const arpeggioFingerings = {[keyId]:{upMap:JSON.stringify({48:{s:1,f:1}})}};
+  const roomWith = map => ({
+    fingerings:{[keyId]:{up:'teacher note',upMap:JSON.stringify(map),downMap},'major-1':otherKey},
+    arpeggioFingerings,
+  });
+  f.replaceRoom(roomId, roomWith(previous));
+  f.get('code-input').value = roomId;
+  await f.get('join-form').fire('submit');
+  a.equal(f.roomChanges.at(-1), roomId);
+  a.deepEqual(f.writes, []);
+
+  // Peer confirms after the editor takes its snapshot, before the transaction reads.
+  f.replaceRoom(roomId, roomWith(latest));
+  a.equal(await f.sync.setFingering(keyId, {upMap:JSON.stringify(proposed)}, 'up', JSON.stringify(previous)), true);
+  a.deepEqual(f.writes, ['rooms/'+roomId]);
+  const saved = f.roomSnapshot(roomId);
+  a.deepEqual(JSON.parse(saved.fingerings[keyId].upMap), {...latest,43:proposed[43]},
+    'local 43 must change without overwriting the newer peer edit at 48 or losing peer note 52');
+  a.equal(saved.fingerings[keyId].downMap, downMap);
+  a.equal(saved.fingerings[keyId].up, 'teacher note');
+  a.deepEqual(saved.fingerings['major-1'], otherKey);
+  a.deepEqual(saved.arpeggioFingerings, arpeggioFingerings);
+});
 test('modal is one real numeric keyboard text field decorated with six hidden visual slots', () => {
   a.match(html, /<dialog id="room-join-dialog"[\s\S]+aria-labelledby="room-join-title"/);
   a.match(html, /<input id="room-code-input" type="text" inputmode="numeric" autocomplete="off"/);
