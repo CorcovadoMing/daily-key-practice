@@ -459,25 +459,40 @@
     const down=arpeggio?arpeggioNotes(mode,key,'down'):scaleNotes(mode,key,'down',PRACTICE_OCTAVES);
     return [...up,...down.slice(1)];
   }
+  function bowSlurSegments(total,first,count,size){
+    size=Number(size);
+    if(!Number.isInteger(size)||size<2||size>8)return [];
+    const out=[],end=first+count-1;
+    for(let start=0;start<total;start+=size){
+      const stop=Math.min(total,start+size)-1;
+      if(stop===start||stop<first||start>end)continue;
+      out.push({start,stop,from:Math.max(start,first),to:Math.min(stop,end),incoming:start<first,outgoing:stop>end});
+    }
+    return out;
+  }
   function makeScore(mode,key,arpeggio=false,sequence=scoreNotes(mode,key,arpeggio)){
     const apex=Math.ceil(sequence.length/2);
     // The exercise is one unbarred phrase; changing the visual line does
     // not reset accidentals for a pitch on that staff position.
     const accidentals=scoreAccidentals(sequence,key[1]);
+    const allYs=sequence.map(note=>110-(staffStep(note)-18)*5);
     const wrap=element('div',{class:'cello-scale-score',tabindex:'0','aria-label':(arpeggio?'琶音':'音階')+'上下行五線譜'});
-    wrap.append(makeStaff(mode,key,arpeggio,sequence,{apex,total:sequence.length,accidentals}));
+    const rows=[makeStaff(mode,key,arpeggio,sequence,{apex,total:sequence.length,accidentals,allYs})];
+    wrap.append(rows[0]);
     const split=element('div',{class:'cello-score-split'});
     if(sequence.length>1){
       // A narrow view may move the line break, not the musical grouping.
       // Keep the four-note beams of the single-line score intact.
       const splitAt=arpeggio?apex:Math.min(sequence.length-1,Math.ceil(apex/4)*4);
       const rowCapacity=Math.max(splitAt,sequence.length-splitAt);
-      split.append(makeStaff(mode,key,arpeggio,sequence.slice(0,splitAt),{apex,total:sequence.length,dir:'上行',rowCapacity,accidentals}),
-        makeStaff(mode,key,arpeggio,sequence.slice(splitAt),{apex,total:sequence.length,dir:'下行',first:splitAt,rowCapacity,accidentals}));
+      rows.push(makeStaff(mode,key,arpeggio,sequence.slice(0,splitAt),{apex,total:sequence.length,dir:'上行',rowCapacity,accidentals,allYs}),
+        makeStaff(mode,key,arpeggio,sequence.slice(splitAt),{apex,total:sequence.length,dir:'下行',first:splitAt,rowCapacity,accidentals,allYs}));
+      split.append(...rows.slice(1));
     }
+    wrap.setBowSlur=size=>rows.forEach(row=>row.setBowSlur(size));
     wrap.append(split);return wrap;
   }
-  function makeStaff(mode,key,arpeggio,sequence,{apex,total,dir,first=0,rowCapacity=apex,accidentals}){
+  function makeStaff(mode,key,arpeggio,sequence,{apex,total,dir,first=0,rowCapacity=apex,accidentals,allYs}){
     const spacing=dir?(arpeggio?52:25):(arpeggio?64:29);
     const signature=key[1],startX=70+Math.abs(signature)*8;
     const width=dir?startX+Math.max(0,rowCapacity-1)*spacing+23:928+Math.abs(signature)*8;
@@ -505,7 +520,7 @@
       }
       svg.append(mark);
     }
-    const noteGroups=[];
+    const noteGroups=[], anchors=[];
     sequence.forEach((note,i)=>{
       const x=startX+i*spacing,y=110-(staffStep(note)-18)*5;
       for(let ly=120;ly<=y;ly+=10)svg.append(svgNode('line',{x1:x-11,x2:x+11,y1:ly,y2:ly,stroke:'#444','stroke-width':1}));
@@ -514,7 +529,7 @@
       g.append(svgNode('title',{},note.name+' · MIDI '+note.midi));
       if(accidentals[first+i])g.append(svgNode('text',{class:'scale-accidental',x:x-18,y:y+5,'text-anchor':'middle','font-family':'Georgia, serif','font-size':18,fill:'#222'},accidentals[first+i]));
       g.append(svgNode('ellipse',{cx:x,cy:y,rx:5.8,ry:3.7,transform:'rotate(-20 '+x+' '+y+')',fill:'#222'}));
-      noteGroups.push(g);
+      noteGroups.push(g);anchors.push({x,y});
     });
     // Four-note visual groups; no meter or barlines are imposed on the exercise.
     const groupSize=arpeggio?1:4;
@@ -566,6 +581,32 @@
     if(startsDescent){
       svg.append(svgNode('text',{x:width-17,y:164,'text-anchor':'end','font-size':12,fill:'#647461'},'下行開始'));
     }
+    const slurs=svgNode('g',{class:'scale-bow-slurs','aria-hidden':'true','pointer-events':'none'});
+    svg.append(slurs);
+    const baseLabel=key[0]+(mode==='major'?'大調':'旋律小調')+(arpeggio?'琶音':'音階')+'，低音譜號，'+direction+(arpeggio?'，全部四分音符':'十六分音符，末音四分音符');
+    svg.setBowSlur=size=>{
+      const segments=bowSlurSegments(total,first,sequence.length,size);
+      slurs.textContent='';
+      svg.setAttribute('aria-label',baseLabel+(segments.length?'，'+size+' 音一弓':''));
+      for(const q of segments){
+        const group=anchors.slice(q.from-first,q.to-first+1),a=group[0],b=group.at(-1);
+        const upper=Math.min(...group.map(n=>n.y-6));
+        const lower=Math.max(...group.map(n=>n.y+6));
+        // A continuation must stay on the same side of both systems.
+        const complete=allYs.slice(q.start,q.stop+1);
+        const below=(complete.reduce((a,b)=>a+b,0)/complete.length>=90&&Math.max(...complete)<=139)||Math.min(...complete)<26;
+        const sign=below?1:-1,edge=below?lower:upper;
+        const m=q.incoming?startX-12:a.x,m2=q.outgoing?b.x+14:b.x,d=m2-m;
+        const constrain=y=>Math.max(4,Math.min(153,y));
+        const y1=constrain(q.incoming?edge:a.y+8*sign);
+        const y2=constrain(q.outgoing?edge:b.y+8*sign);
+        const crest=constrain(edge+Math.min(17,9+d/20)*sign);
+        slurs.append(svgNode('path',{class:'scale-bow-slur',
+          d:`M ${m} ${y1} C ${m+d*.27} ${crest}, ${m2-d*.27} ${crest}, ${m2} ${y2}`,
+          'data-slur-start':q.start,'data-slur-end':q.stop,'data-slur-side':below?'below':'above','data-slur-fragment':q.incoming?'incoming':q.outgoing?'outgoing':'full',
+          fill:'none',stroke:'#222','stroke-width':1.65,'stroke-linecap':'round'}));
+      }
+    };
     return svg;
   }
 
@@ -1050,7 +1091,7 @@
   window.CelloFingerboard={
     create,
     // Pure helpers exported for automated pitch and placement checks.
-    arpeggioNotes,chartSVG,visiblePlan,scoreAccidentals,staffStep,makeScore,scoreNotes,scaleNotes,positionFor,pitchClass,decodeMap,pointStyling,POSITION_COLORS,CHART_POSITIONS,contrastInk,makeLegend,notePlacement,resolvedShiftCue,bMinorAccent
+    arpeggioNotes,chartSVG,visiblePlan,scoreAccidentals,staffStep,bowSlurSegments,makeScore,scoreNotes,scaleNotes,positionFor,pitchClass,decodeMap,pointStyling,POSITION_COLORS,CHART_POSITIONS,contrastInk,makeLegend,notePlacement,resolvedShiftCue,bMinorAccent
   };
 })();
 
