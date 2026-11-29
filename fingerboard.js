@@ -475,8 +475,9 @@
     // The exercise is one unbarred phrase; changing the visual line does
     // not reset accidentals for a pitch on that staff position.
     const accidentals=scoreAccidentals(sequence,key[1]);
+    const allYs=sequence.map(note=>110-(staffStep(note)-18)*5);
     const wrap=element('div',{class:'cello-scale-score',tabindex:'0','aria-label':(arpeggio?'琶音':'音階')+'上下行五線譜'});
-    const rows=[makeStaff(mode,key,arpeggio,sequence,{apex,total:sequence.length,accidentals})];
+    const rows=[makeStaff(mode,key,arpeggio,sequence,{apex,total:sequence.length,accidentals,allYs})];
     wrap.append(rows[0]);
     const split=element('div',{class:'cello-score-split'});
     if(sequence.length>1){
@@ -484,14 +485,14 @@
       // Keep the four-note beams of the single-line score intact.
       const splitAt=arpeggio?apex:Math.min(sequence.length-1,Math.ceil(apex/4)*4);
       const rowCapacity=Math.max(splitAt,sequence.length-splitAt);
-      rows.push(makeStaff(mode,key,arpeggio,sequence.slice(0,splitAt),{apex,total:sequence.length,dir:'上行',rowCapacity,accidentals}),
-        makeStaff(mode,key,arpeggio,sequence.slice(splitAt),{apex,total:sequence.length,dir:'下行',first:splitAt,rowCapacity,accidentals}));
+      rows.push(makeStaff(mode,key,arpeggio,sequence.slice(0,splitAt),{apex,total:sequence.length,dir:'上行',rowCapacity,accidentals,allYs}),
+        makeStaff(mode,key,arpeggio,sequence.slice(splitAt),{apex,total:sequence.length,dir:'下行',first:splitAt,rowCapacity,accidentals,allYs}));
       split.append(...rows.slice(1));
     }
     wrap.setBowSlur=size=>rows.forEach(row=>row.setBowSlur(size));
     wrap.append(split);return wrap;
   }
-  function makeStaff(mode,key,arpeggio,sequence,{apex,total,dir,first=0,rowCapacity=apex,accidentals}){
+  function makeStaff(mode,key,arpeggio,sequence,{apex,total,dir,first=0,rowCapacity=apex,accidentals,allYs}){
     const spacing=dir?(arpeggio?52:25):(arpeggio?64:29);
     const signature=key[1],startX=70+Math.abs(signature)*8;
     const width=dir?startX+Math.max(0,rowCapacity-1)*spacing+23:928+Math.abs(signature)*8;
@@ -528,7 +529,7 @@
       g.append(svgNode('title',{},note.name+' · MIDI '+note.midi));
       if(accidentals[first+i])g.append(svgNode('text',{class:'scale-accidental',x:x-18,y:y+5,'text-anchor':'middle','font-family':'Georgia, serif','font-size':18,fill:'#222'},accidentals[first+i]));
       g.append(svgNode('ellipse',{cx:x,cy:y,rx:5.8,ry:3.7,transform:'rotate(-20 '+x+' '+y+')',fill:'#222'}));
-      noteGroups.push(g);anchors.push({x,y,stem:y});
+      noteGroups.push(g);anchors.push({x,y});
     });
     // Four-note visual groups; no meter or barlines are imposed on the exercise.
     const groupSize=arpeggio?1:4;
@@ -541,11 +542,8 @@
       const slope=Math.max(-0.08,Math.min(0.08,(group.at(-1).y-group[0].y)/Math.max(1,group.at(-1).x-group[0].x)));
       const beamAt=n=>beamY+slope*(n.x-group[0].x)+(down?Math.max(0,-slope*(group.at(-1).x-group[0].x)):Math.min(0,-slope*(group.at(-1).x-group[0].x)));
       // The stem belongs to the note rather than its shared neutral beam.
-      group.forEach((n,j)=>{
-        const tip=beamAt(n);anchors[start+j].stem=tip;
-        noteGroups[start+j].append(svgNode('line',
-          {class:'scale-stem',x1:stemX(n),x2:stemX(n),y1:n.y,y2:tip,stroke:'#222','stroke-width':1.25}));
-      });
+      group.forEach((n,j)=>noteGroups[start+j].append(svgNode('line',
+        {class:'scale-stem',x1:stemX(n),x2:stemX(n),y1:n.y,y2:beamAt(n),stroke:'#222','stroke-width':1.25})));
       if(group.length>1){
         const left=stemX(group[0]),right=stemX(group.at(-1));
         for(let level=0;level<2;level++){
@@ -594,8 +592,9 @@
         const group=anchors.slice(q.from-first,q.to-first+1),a=group[0],b=group.at(-1);
         const upper=Math.min(...group.map(n=>n.y-6));
         const lower=Math.max(...group.map(n=>n.y+6));
-        const topStems=group.filter(n=>n.stem<n.y).length;
-        const below=(topStems>=group.length/2&&lower<=145)||upper<20;
+        // A continuation must stay on the same side of both systems.
+        const complete=allYs.slice(q.start,q.stop+1);
+        const below=(complete.reduce((a,b)=>a+b,0)/complete.length>=90&&Math.max(...complete)<=139)||Math.min(...complete)<26;
         const sign=below?1:-1,edge=below?lower:upper;
         const m=q.incoming?startX-12:a.x,m2=q.outgoing?b.x+14:b.x,d=m2-m;
         const constrain=y=>Math.max(4,Math.min(153,y));
@@ -604,7 +603,7 @@
         const crest=constrain(edge+Math.min(17,9+d/20)*sign);
         slurs.append(svgNode('path',{class:'scale-bow-slur',
           d:`M ${m} ${y1} C ${m+d*.27} ${crest}, ${m2-d*.27} ${crest}, ${m2} ${y2}`,
-          'data-slur-start':q.start,'data-slur-end':q.stop,'data-slur-fragment':q.incoming?'incoming':q.outgoing?'outgoing':'full',
+          'data-slur-start':q.start,'data-slur-end':q.stop,'data-slur-side':below?'below':'above','data-slur-fragment':q.incoming?'incoming':q.outgoing?'outgoing':'full',
           fill:'none',stroke:'#222','stroke-width':1.65,'stroke-linecap':'round'}));
       }
     };

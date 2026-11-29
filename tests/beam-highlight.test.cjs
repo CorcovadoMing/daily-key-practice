@@ -76,6 +76,8 @@ test('score-only slurs 2–8 keep virtual grouping across narrow line breaks and
     for(const [i,row] of rows.entries()){
      assert.deepEqual(row.children.filter(el=>el.attrs.class!=='scale-bow-slurs'),original[i]);
      for(const arc of arcs(row).children){
+      const full=arcs(wide).children.find(x=>x.attrs['data-slur-start']===arc.attrs['data-slur-start']);
+      assert.equal(arc.attrs['data-slur-side'],full.attrs['data-slur-side']);
       assert.equal(arc.attrs.fill,'none');
       assert.ok(!/NaN|Infinity/.test(arc.attrs.d));
       assert.ok(+arc.attrs['data-slur-end']>+arc.attrs['data-slur-start']);
