@@ -317,6 +317,7 @@ async function resultButtonCheck(page){
   assert.equal((await button.innerText()).trim(),'取消收音');
   assert.equal(await unloadAllowed(),false);
   assert.deepEqual(await observe(),idle);
+  await page.waitForFunction(()=>typeof window.releaseSimulatedMic==='function');
   await page.evaluate(()=>window.releaseSimulatedMic());
   await expectPhase('listening');
   assert.equal((await button.innerText()).trim(),'觀看結果');
@@ -333,6 +334,7 @@ async function resultButtonCheck(page){
   assert.equal((await button.innerText()).trim(),'開始練習');
   assert.equal(await button.evaluate(e=>e===document.activeElement),true);
   assert.deepEqual(await observe(),idle);
+  assert.equal(await page.evaluate(()=>window.simulatedMicStops),kind==='scale'?1:2);
  }
 }
 async function launchDisclosureAXCheck(page,reduced){
@@ -560,9 +562,28 @@ async function extras(page,width){
     await page.route('**/*',r=>r.request().url().startsWith(base+'/')?r.continue():r.abort());
     await seed(page,{resume:true,notes:false});
     await page.addInitScript(()=>{
-      const media=navigator.mediaDevices,original=media.getUserMedia.bind(media);
-      media.getUserMedia=options=>new Promise((resolve,reject)=>{
-        window.releaseSimulatedMic=()=>original(options).then(resolve,reject);
+      // Exercise the real Web Audio graph without relying on an OS capture
+      // device. In headless Chromium, native fake capture can fail with
+      // NotReadableError ("Could not start audio source") before the app can
+      // enter listening. The permission gate is still explicitly released.
+      const media=navigator.mediaDevices;
+      media.getUserMedia=()=>new Promise(resolve=>{
+        window.releaseSimulatedMic=async ()=>{
+          delete window.releaseSimulatedMic;
+          const context=new AudioContext();
+          const sink=context.createMediaStreamDestination();
+          const tone=context.createOscillator(),gain=context.createGain();
+          tone.frequency.value=147;gain.gain.value=.05;
+          tone.connect(gain).connect(sink);tone.start();
+          const track=sink.stream.getAudioTracks()[0],stop=track.stop.bind(track);
+          track.stop=()=>{
+            if(track.readyState==='ended')return;
+            stop();tone.stop();void context.close();
+            window.simulatedMicStops=(window.simulatedMicStops??0)+1;
+          };
+          await context.resume();
+          resolve(sink.stream);
+        };
       });
     });
     await page.goto(base+'/experimental/');
