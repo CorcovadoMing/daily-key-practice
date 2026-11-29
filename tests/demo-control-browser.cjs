@@ -1,7 +1,7 @@
 const {chromium}=require(process.env.PLAYWRIGHT_PATH||'playwright'),fs=require('node:fs'),http=require('node:http'),path=require('node:path');const root=process.cwd(),A=require('node:assert/strict');
 module.exports=(async()=>{const server=http.createServer((q,r)=>{let f=new URL(q.url,'http://test').pathname.replace(/^\/experimental\//,'')||'index.html';try{r.setHeader('content-type',f.endsWith('.js')?'text/javascript':'text/html');const bytes=fs.readFileSync(path.join(root,f));r.end(bytes);}catch{r.writeHead(404);r.end();}});await new Promise(r=>server.listen(0,'127.0.0.1',r));let b;try{
 b=await chromium.launch(process.env.CHROMIUM?{executablePath:process.env.CHROMIUM}:{});const host='http://127.0.0.1:'+server.address().port;
-for(const width of [320,390,768,1280])for(const zoom of [100])for(const colorScheme of ['light','dark']){const p=await b.newPage({viewport:{width,height:820},hasTouch:width<500,isMobile:width<500,colorScheme,reducedMotion:'no-preference'});await p.addInitScript(()=>{const d=new Date(),day=[d.getFullYear(),String(d.getMonth()+1).padStart(2,0),String(d.getDate()).padStart(2,0)].join('-');const ns='daily-key-practice:experimental:';
+for(const width of (process.env.DEMO_FAST==='1'?[390]:[320,390,768,1280]))for(const zoom of [100])for(const colorScheme of (process.env.DEMO_FAST==='1'?['light']:['light','dark'])){const p=await b.newPage({viewport:{width,height:820},hasTouch:width<500,isMobile:width<500,colorScheme,reducedMotion:'no-preference'});await p.addInitScript(()=>{const d=new Date(),day=[d.getFullYear(),String(d.getMonth()+1).padStart(2,0),String(d.getDate()).padStart(2,0)].join('-');const ns='daily-key-practice:experimental:';
  if(!localStorage.getItem(ns+'v1'))localStorage.setItem(ns+'v1',JSON.stringify({version:1,sessions:{[day]:{date:day,createdAt:Date.now(),majorIds:[0],minorIds:[0],doneIds:[]}},personalHistory:[],classroomHistory:[],fingerings:{},preferences:{majorCount:1,minorCount:1}}));
  if(!localStorage.getItem(ns+'key-note:major-0'))localStorage.setItem(ns+'key-note:major-0','原本保留的筆記');
 });const errors=[];p.on('pageerror',e=>errors.push(e.message));await p.route('**/*',r=>r.request().url().startsWith(host+'/')?r.continue():r.abort());await p.goto(host+'/experimental/',{waitUntil:'domcontentloaded'});if(zoom===200)await p.addStyleTag({content:'html{font-size:200%!important}'});
@@ -25,7 +25,10 @@ for(const kind of ['scale','arpeggio']){
  await chevron.evaluate(e=>{const r=e.getBoundingClientRect();window.scrollBy({top:r.top-innerHeight*.45,behavior:'instant'});});
  await chevron.focus();await p.keyboard.press('Enter');await p.waitForTimeout(370);
  const pop=p.locator('#'+await chevron.getAttribute('aria-controls')),panel=await pop.boundingBox(),before=await chevron.boundingBox();
- const speedInput=pop.locator('input');A.equal(await speedInput.evaluate(e=>e===document.activeElement),true);
+ const speedInput=pop.locator('input'),status=pop.locator('.scale-demo-speed-status');
+ A.equal(await speedInput.evaluate(e=>e===document.activeElement),true);
+ A.equal(await status.isVisible(),true);A.equal(await status.textContent(),'下次播放套用');
+ A.equal(await speedInput.getAttribute('aria-describedby'),await status.getAttribute('id'));
  A.ok(panel.x>=7&&panel.x+panel.width<=width-7&&before.y-panel.y-panel.height>5,JSON.stringify({panel,before}));
  await speedInput.press('Home');await speedInput.press('ArrowRight');
  await p.keyboard.press('Escape');A.equal(await chevron.evaluate(e=>e===document.activeElement),true);await click(primary);
@@ -39,9 +42,12 @@ for(const kind of ['scale','arpeggio']){
   await p.waitForFunction(e=>getComputedStyle(e.firstElementChild).backgroundColor===getComputedStyle(e.lastElementChild).backgroundColor,await shell.elementHandle(),{timeout:1500});
  }A.equal(active.main.w,primaryWidth);A.equal(active.stop,'1');A.equal(active.play,'0');A.ok(active.meters.some((a,i)=>a!==initial.meters[i]));
  await primary.evaluate(el=>{window.demoStates=[];const observer=new MutationObserver(()=>window.demoStates.push(el.dataset.demoState));observer.observe(el,{attributes:true,attributeFilter:['data-demo-state']});});
- await click(chevron);await speedInput.press('ArrowRight');const speed=await pop.locator('output').textContent();A.equal(speed,'0.8×');
+ await click(chevron);
+ A.equal(await status.textContent(),'從下一個可調整的音開始');
+ await speedInput.press('ArrowRight');const speed=await pop.locator('output').textContent();A.equal(speed,'0.8×');
  await p.keyboard.press('Escape');A.equal(await primary.getAttribute('data-demo-state'),'playing');A.ok((await p.evaluate(()=>window.demoStates)).every(s=>s==='playing'));
  await click(primary);await p.waitForFunction(el=>el.dataset.demoState==='idle',await primary.elementHandle(),{timeout:3000});
+ await click(chevron);A.equal(await status.textContent(),'下次播放套用');await p.keyboard.press('Escape');
  await p.waitForTimeout(220);const stopped=await inspect();A.equal(stopped.main.w,primaryWidth);assertSingleSeam(stopped);A.deepEqual(errors,[]);console.log(JSON.stringify({kind:'demo-control',exercise:kind,width,colorScheme,passed:true}));
 }
 await p.close();}
