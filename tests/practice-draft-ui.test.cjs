@@ -224,3 +224,17 @@ test('fresh expanded card mounts all graphs when initial restored payload is exp
  assert.ok(f.view.element.children.some(n=>n.dataset.chartTime==='pitch'));
  assert.ok(f.view.element.children.some(n=>n.dataset.chartTime==='volume'));
 });
+
+test('coaching announces its availability without making its report or controls a live region',()=>{
+ const f=build(memory(),'major-C','scale','single');
+ const panel=f.view.element.find('scale-practice-local-coach');
+ const report=panel.find('scale-practice-coach-tip');
+ const announcements=panel.children.filter(v=>v.attributes.role==='status');
+ assert.ok(report);
+ assert.equal(report.attributes.role,undefined);
+ assert.equal(announcements.length,1);
+ assert.equal(announcements[0].className,'sr-only');
+ f.view.update('idle','',null,target.length,442,{values:[-21,0,0,0,0,0,0,0,0],final:true,mode:'single'});
+ assert.equal(announcements[0].textContent,'本次練習建議已整理。');
+ assert.equal(announcements[0].children.length,0);
+});
