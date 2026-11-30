@@ -47,6 +47,7 @@ function build(storage, scope='major-C', kind='scale', mode='loop', shared=realm
  mounted.push(view.element);
  return {view, key, history, nodes,
   start:async()=>{await m.toggle(view);callbacks.ready();},stop:()=>m.toggle(view),
+ interrupt:()=>callbacks.error('系統暫停了收音，請重新開始。'),
   play(midi,cents=0,frames=6){for(let i=0;i<frames;i++)callbacks.frame({now:now+=27,frequency:midi?442*2**((midi-69+cents/100)/12):null});},
   get prompts(){return prompts;}, get state(){return view.element.practiceHistory;}};
 }
@@ -237,4 +238,17 @@ test('coaching announces its availability without making its report or controls 
  f.view.update('idle','',null,target.length,442,{values:[-21,0,0,0,0,0,0,0,0],final:true,mode:'single'});
  assert.equal(announcements[0].textContent,'本次練習建議已整理。');
  assert.equal(announcements[0].children.length,0);
+});
+
+test('coaching labels only the measured current interruption as ungraded, not true history',async()=>{
+ const store=memory(),f=build(store,'major-C','scale','single');
+ const provenance=x=>x.view.element.find('scale-practice-coach-context')?.textContent;
+ await f.start();f.play(36,6,12);f.interrupt();
+ assert.match(provenance(f),/本次中斷.*未完成本輪評分/);
+ assert.equal(f.history.load(store,f.key,target.length).exists,false);
+ const loaded=build(store,'major-C','scale','single');
+ assert.match(provenance(loaded),/上次保留/);
+ await loaded.start();loaded.play(null,0,10);loaded.interrupt();
+ assert.match(provenance(loaded),/上次保留/);
+ assert.equal(loaded.history.load(store,loaded.key,target.length).exists,false);
 });

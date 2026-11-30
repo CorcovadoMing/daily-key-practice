@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#f7f6f2">
-  <meta name="site-version" content="20261130-155-experimental">
+  <meta name="site-version" content="20261130-156-experimental">
   <meta name="description" content="大提琴每日 24 調練習：12 個大調與 12 個古典旋律小調，上行升六、七級，下行恢復自然小調，支援課堂同步。">
   <title>弓弦的每日音階練習｜大提琴 24 調音階練習</title>
   <script>
@@ -1816,7 +1816,7 @@
         </div>
     </details>
   </main>
-  <footer class="container"><small class="local-audio-note">聲音與音準分析只在本機處理，不會上傳。</small><a class="footer-feedback" href="https://docs.google.com/forms/d/e/1FAIpQLSf2u4NBtitR1g2aFGlrPtaUv4qovDPYnUWk9lPy1XW8KdGshg/viewform" referrerpolicy="no-referrer">匿名意見回饋（不需登入）</a><span class="site-version" aria-label="網站版本">20261130-155-experimental · <a href="../" aria-label="返回正式版 Stable" style="color:inherit;text-decoration:underline;text-underline-offset:3px">Stable</a></span></footer>
+  <footer class="container"><small class="local-audio-note">聲音與音準分析只在本機處理，不會上傳。</small><a class="footer-feedback" href="https://docs.google.com/forms/d/e/1FAIpQLSf2u4NBtitR1g2aFGlrPtaUv4qovDPYnUWk9lPy1XW8KdGshg/viewform" referrerpolicy="no-referrer">匿名意見回饋（不需登入）</a><span class="site-version" aria-label="網站版本">20261130-156-experimental · <a href="../" aria-label="返回正式版 Stable" style="color:inherit;text-decoration:underline;text-underline-offset:3px">Stable</a></span></footer>
   <nav id="floating-practice-nav" class="practice-float" aria-label="練習清單快速跳轉" hidden>
     <span class="practice-float-title">練習清單</span>
     <div class="practice-float-list" id="floating-practice-list"></div>
@@ -3316,19 +3316,20 @@ function packFullTrace(trace, {countPrompt, budget=3000, encoder, unbounded=fals
     const named=note=>note?.name||'這個音';
     const phrase=(note,direction)=>direction+'：'+named(note);
     if(packet?.restored){
+      const timing=packet.interruptedDraft?'中斷前':'上次';
       let chosen=-1;
       for(let i=0;i<(packet.values?.length||0);i++){
         const value=packet.values[i];
         if(Number.isFinite(value)&&Math.abs(value)<=50+1e-7&&
           (chosen<0||Math.abs(value)>Math.abs(packet.values[chosen])))chosen=i;
       }
-      if(chosen<0)return missing('上次沒有可用的音準讀數。先拉一個譜音，等音準圖出現一點再試。');
+      if(chosen<0)return missing(timing+'沒有可用的音準讀數。先拉一個譜音，等音準圖出現一點再試。');
       const value=packet.values[chosen];
       const note=packet.slots[chosen];
       const direction=chosen<=(packet.slots.length-1)/2?'上行':'下行';
       const where=phrase(note,direction);
       const setup=packet.reference?'請沿用原本的偵測方式與 A4 '+packet.reference+' Hz。':'';
-      if(Math.abs(value)<=10+1e-7)return missing('上次量到的音都接近零線。先用相同設定再練一輪，看看能不能維持。');
+      if(Math.abs(value)<=10+1e-7)return missing(timing+'量到的音都接近零線。先用相同設定再練一輪，看看能不能維持。');
       const current=packet.currentPlan?.source==='confirmed/visible plan'?packet.currentPlan.slots?.[chosen]:null;
       const shownStopped=current?.midi===note?.midi&&current.plan?.reviewed===true&&
         current.plan.fingersReviewed===true&&Number.isInteger(current.plan.finger)&&current.plan.finger>=1&&current.plan.finger<=4;
@@ -3336,7 +3337,7 @@ function packFullTrace(trace, {countPrompt, budget=3000, encoder, unbounded=fals
       const openTuner=possibleOpen?'如果這個音用 '+possibleOpen+' 空弦拉，先用相同 A4 設定的調音器確認，確定偏高或偏低再調弦。':'';
       const sources=[];
       const action=connectionDrill(packet.slots,chosen,{plan:packet.currentPlan,values:packet.values,restored:true,openTuner,sources});
-      return {kind:'note',observation:'上次量到的音：'+where+'，'+(value<0?'偏低':'偏高')+'。',
+      return {kind:'note',observation:timing+'量到的音：'+where+'，'+(value<0?'偏低':'偏高')+'。',
         action,sources,
         check:'回到原譜重拉，看看這個音是否更接近零線。'+setup};
     }
@@ -5096,7 +5097,7 @@ function packFullTrace(trace, {countPrompt, budget=3000, encoder, unbounded=fals
         const report=old?{...converted,issues:converted.issues.map(line=>line.replaceAll('這是一次讀數。',''))}:converted;
         const detailsOpen=restoreSlurFocus&&Boolean(detailsHost.querySelector?.('.practice-pitch-details')?.open);
         body.textContent='';
-        if(localAttempt?.restored)body.append(make('p','scale-practice-coach-context',saved?'上次保留的建議':'依上次保留的音準圖整理'));
+        if(localAttempt?.restored)body.append(make('p','scale-practice-coach-context',localAttempt.interruptedDraft?'依本次中斷前保留的音準整理（未完成本輪評分）':saved?'上次保留的建議':'依上次保留的音準圖整理'));
         const issues=(loudnessAdvice?[...report.issues,bowAdvicePrefix+loudnessAdvice.observation]:report.issues)
           .filter(text=>typeof text==='string'&&text.trim());
         // A qualified recording adds a separate bow drill; it must not
@@ -5390,7 +5391,7 @@ function packFullTrace(trace, {countPrompt, budget=3000, encoder, unbounded=fals
       update(next, message, result, progress = 0, reference = 442, display) {
       if (historyButtons && next === 'idle' && !display?.restored && !display?.attemptHistory &&
           (!result || !display?.values?.some(Number.isFinite)) && ownsDraft()) {
-        display = restoreGraph(newestDraft);
+        display = {...restoreGraph(newestDraft),interruptedDraft:!result&&newestDraft.id===draftId};
         if (result && !result.pairs.length) result = null;
         message ||= '顯示上次保留的音準圖。';
       }
@@ -5489,7 +5490,7 @@ function packFullTrace(trace, {countPrompt, budget=3000, encoder, unbounded=fals
         else if(next==='idle' && (display?.final || display?.coachNoEvidence)){
           const measured=!display.coachNoEvidence&&display.values?.some(Number.isFinite);
           const packet=display.planDiagnostics??{measured,restored:Boolean(display.restored&&!display.coachNoEvidence),
-            practiceAdvice:display.coachNoEvidence?undefined:display.practiceAdvice,freshEmpty:display.coachNoEvidence,
+            practiceAdvice:display.coachNoEvidence?undefined:display.practiceAdvice,freshEmpty:display.coachNoEvidence,interruptedDraft:display.interruptedDraft,
             values:display.values,slots:target,reference:display.coachResult?.reference};
           localCoach.updateAdvice(packet.restored?'restored':'finished',packet);
         }else if(next==='idle')localCoach.updateAdvice('empty');
