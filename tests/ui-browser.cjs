@@ -513,6 +513,39 @@ async function extras(page,width){
  }
  assert.equal(await q('#session-launch').evaluate(e=>e.getBoundingClientRect().width<=window.innerWidth),true);
 }
+async function visualViewportSettingsCheck(browser,base,width,dark){
+ const page=await browser.newPage({viewport:{width,height:755},isMobile:width<500,hasTouch:width<500,reducedMotion:'reduce'});
+ const errors=[];page.on('pageerror',e=>errors.push(e.message));
+ try{
+  await page.route('**/*',r=>r.request().url().startsWith(base+'/')?r.continue():r.abort());
+  await seed(page,{resume:true,notes:false});
+  await page.goto(base+'/experimental/');
+  if(dark&&await page.locator('html').getAttribute('data-appearance')!=='dark')await page.locator('#appearance-toggle').click();
+  await page.locator(".key-card[data-key-id=major-0] .key-title").click();
+  const trigger=page.locator(".key-card[data-key-id=major-0]").getByRole('button',{name:'音階練習方式',exact:true});
+  await trigger.scrollIntoViewIfNeeded();await trigger.press('Space');
+  await page.evaluate(()=>{
+   const button=document.querySelector('.scale-start-chevron[aria-expanded=true]');
+   const panel=document.getElementById(button.getAttribute('aria-controls')),viewport=visualViewport;
+   if(!panel.matches(':popover-open')||!panel.contains(document.activeElement))throw Error('Native popover lost focus');
+   const visible={width:Math.min(218,viewport.width-18),height:111,offsetLeft:26,offsetTop:41};
+   for(const key of Object.keys(visible))Object.defineProperty(viewport,key,{configurable:true,get:()=>visible[key]});
+   function bounds(){
+    const p=panel.getBoundingClientRect(),v=visible,margin=7;
+    if(p.left<v.offsetLeft+margin||p.top<v.offsetTop+margin||p.right>v.offsetLeft+v.width-margin||p.bottom>v.offsetTop+v.height-margin)
+      throw Error('Settings overflow the visible viewport');
+   }
+   viewport.dispatchEvent(new Event('resize'));bounds();
+   visible.offsetLeft+=28;visible.offsetTop+=40;
+   viewport.dispatchEvent(new Event('scroll'));bounds();
+  });
+  await page.keyboard.press('Escape');
+  assert.ok(await trigger.evaluate(e=>document.activeElement===e));
+  assert.equal(await trigger.getAttribute('aria-expanded'),'false');
+  assert.deepEqual(errors,[]);
+  console.log(JSON.stringify({kind:'visual-viewport-settings',width,dark,passed:true}));
+ }finally{await page.close();}
+}
 (async()=>{
  const server=http.createServer((req,res)=>{
   const f=path.basename(new URL(req.url,'http://localhost').pathname)||'index.html';
@@ -527,6 +560,7 @@ async function extras(page,width){
  try{
   browser=await chromium.launch({headless:true,args:['--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream'],...(process.env.CHROMIUM?{executablePath:process.env.CHROMIUM}:{})});
   await require('./scale-history-browser.cjs')(browser,base);
+  for(const [width,dark] of viewports)await visualViewportSettingsCheck(browser,base,width,dark);
   for(const [width,dark] of viewports){
    for(const [kind,resume] of [['layout',false],['layout',true],['notes',true]]){
     const page=await browser.newPage({viewport:{width,height:850},isMobile:width<500,hasTouch:width<500,reducedMotion:'reduce'});

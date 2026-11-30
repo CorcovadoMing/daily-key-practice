@@ -3994,6 +3994,8 @@ function packFullTrace(trace, {countPrompt, budget=3000, encoder, unbounded=fals
       const vh=viewport?.height||document.documentElement?.clientHeight||globalThis.innerHeight;
       if(!Number.isFinite(vw)||!Number.isFinite(vh))return;
       const x=viewport?.offsetLeft||0,y=viewport?.offsetTop||0;
+      panel.style.maxInlineSize='min(20rem, '+Math.max(1,vw-16)+'px)';
+      panel.style.maxBlockSize=Math.max(1,vh-16)+'px';
       const width=panel.offsetWidth,height=panel.offsetHeight;
       const left=centeredSettingsLeft(box,width,vw,x);
       panel.style.left=left+'px';
@@ -4019,6 +4021,7 @@ function packFullTrace(trace, {countPrompt, budget=3000, encoder, unbounded=fals
       document.removeEventListener?.('scroll',position,true);
       globalThis.removeEventListener?.('resize',position);
       globalThis.visualViewport?.removeEventListener?.('resize',position);
+      globalThis.visualViewport?.removeEventListener?.('scroll',position);
       if(focus)trigger.focus?.({preventScroll:true});
     }
     function open(event){
@@ -4039,6 +4042,7 @@ function packFullTrace(trace, {countPrompt, budget=3000, encoder, unbounded=fals
       document.addEventListener?.('scroll',position,true);
       globalThis.addEventListener?.('resize',position);
       globalThis.visualViewport?.addEventListener?.('resize',position);
+      globalThis.visualViewport?.addEventListener?.('scroll',position);
     }
     trigger.addEventListener('click',event=>panel.hidden?open(event):close(false));
     return close;
