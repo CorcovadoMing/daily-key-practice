@@ -11,9 +11,15 @@ const A=require('node:assert/strict'),fs=require('node:fs'),http=require('node:h
  let b;
  try{
  b=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM||undefined});
- for(const [width,mode,failure] of [[320,'light',true],[390,'dark',true],[768,'light',false],[1280,'dark',true]]){
+ for(const [width,mode,failure] of [[320,'light','throw'],[390,'dark','skip'],[768,'light',false],[1280,'dark','cancel']]){
   const p=await b.newPage({viewport:{width,height:850},colorScheme:mode,reducedMotion:'reduce'});await p.route('**/*',r=>r.request().url().startsWith(origin+'/')?r.continue():r.abort());
-  if(failure)await p.addInitScript(()=>{HTMLElement.prototype.showPopover=function(){throw new DOMException('rejected test fixture','InvalidStateError');};});
+  if(failure)await p.addInitScript(kind=>{
+   if(kind==='throw')HTMLElement.prototype.showPopover=function(){throw new DOMException('rejected test fixture','InvalidStateError');};
+   else if(kind==='skip')HTMLElement.prototype.showPopover=()=>{};
+   else document.addEventListener('beforetoggle',event=>{
+    if(event.target.classList?.contains('scale-action-popover')&&event.newState==='open')event.preventDefault();
+   },true);
+  },failure);
   await p.goto(origin+'/experimental/');
   await p.locator('#draw-button').click();
   const card=p.locator('.key-card').first(),scale=card.locator('.scale-exercise');
