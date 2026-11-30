@@ -49,6 +49,7 @@ class Node{
  addEventListener(){}
  set textContent(v){this.text=v;this.children=[];}
  get textContent(){return this.text||'';}
+ contains(node){return Boolean(this.find(n=>n===node));}
  find(fn){return fn(this)?this:this.children.map(c=>c.find(fn)).find(Boolean);}
 }
 const document={createElement:t=>new Node(t),createElementNS:(_,t)=>new Node(t),documentElement:new Node('html')};
@@ -99,4 +100,27 @@ test('expanded dark card reins in the decorative seam without changing chart gui
  assert.match(html,/\[data-appearance=dark\] \.key-card\.is-expanded>\.fingering-section,\s*\[data-appearance=dark\] \.key-card\.is-expanded \.cello-fb-sequence\{border-top-color:var\(--expanded-card-divider\)}/);
  assert.ok(contrast('#39424d','#21252b')<1.7);
  assert.match(html,/\.scale-pitch-trend \.trend-guide\{stroke:#73859a}/);
+});
+
+test('live following and finished reset leave the pitch chart keyboard focus visible',()=>{
+ const notes=Array.from({length:29},(_,i)=>({midi:36+i,name:'C',octave:2}));
+ const view=core.card({querySelectorAll:()=>[]},notes,()=>{});
+ view.element.showPracticeCharts(true);
+ const scroll=view.element.find(n=>n.className==='scale-pitch-scroller');
+ const slots=view.element.find(n=>n.className==='scale-pitch-columns').children;
+ slots.forEach((slot,i)=>{slot.offsetLeft=i*40;slot.offsetWidth=40;});
+ const final={mode:'loop',values:[5],final:true};
+ const live=progress=>view.update('listening',null,null,progress,442,{...final,progress,listening:true,final:false});
+ const focus=slots.at(-1).find(n=>n.className==='scale-pitch-select');
+ try{
+  live(0);
+  scroll.scrollLeft=860;document.activeElement=focus;
+  live(1);
+  assert.equal(scroll.scrollLeft,860,'live progress must not hide keyboard focus');
+  view.update('idle','input stopped',null,0,442,final);
+  assert.equal(scroll.scrollLeft,860,'finishing must not hide keyboard focus');
+  document.activeElement=null;
+  live(2);
+  assert.equal(scroll.scrollLeft,0,'normal scroll-follow resumes after focus leaves');
+ }finally{document.activeElement=null;}
 });
