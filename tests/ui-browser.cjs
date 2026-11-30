@@ -538,7 +538,19 @@ async function visualViewportSettingsCheck(browser,base,width,dark){
    viewport.dispatchEvent(new Event('resize'));bounds();
    visible.offsetLeft+=28;visible.offsetTop+=40;
    viewport.dispatchEvent(new Event('scroll'));bounds();
+   visible.width=158;viewport.dispatchEvent(new Event('resize'));bounds();
   });
+  const slur=page.locator('.scale-start-settings:popover-open .scale-bow-slur-select');
+  const scroll=await slur.evaluate(e=>{
+   const pane=e.closest('.scale-start-settings'),row=e.closest('.scale-bow-slur-setting');
+   return {panel:pane.clientWidth,content:pane.scrollWidth,row:row.clientWidth,inner:row.scrollWidth,height:e.offsetHeight};
+  });
+  assert.equal(scroll.content,scroll.panel,'bow slur selector must not overflow the settings panel');
+  assert.equal(scroll.inner,scroll.row);assert.ok(scroll.height>=44);
+  const arcs=page.locator('.scale-bow-slurs path');
+  const before=await arcs.count();await slur.selectOption('5');
+  assert.ok(await arcs.count()>before,'the real score redraws 5-note slurs');
+  assert.equal(await page.evaluate(()=>localStorage.getItem('daily-key-practice:score-bow-slur')),'5');
   await page.keyboard.press('Escape');
   assert.ok(await trigger.evaluate(e=>document.activeElement===e));
   assert.equal(await trigger.getAttribute('aria-expanded'),'false');
