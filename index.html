@@ -3589,9 +3589,13 @@ function packFullTrace(trace, {countPrompt, budget=3000, encoder, unbounded=fals
       const extend=continueRun(i-1,landingRun.right,2);
       const setup='先在 '+x.string+'、'+y.string+' 兩條空弦各慢拉一弓；前音收尾時先放慢，換弓時平順換到下一弦的高度。';
       const hand=y.finger===0?'先單獨拉目標空弦，確認它的音準；':y.fingersReviewed?'再提早準備 '+y.finger+' 指，':'再照譜準備下一音，';
+      const adjacent=Math.abs('CGDA'.indexOf(x.string)-'CGDA'.indexOf(y.string))===1;
+      const returnBowing=adjacent
+        ?'接回原譜弓法；若譜上連弓，讓弓繼續走，只轉到下一弦能清楚發聲的角度。'
+        :'接回原譜弓法。';
       return {kind:type,observation:pair+'。'+occurrence+' '+label(i)+landing+'。',
-        action:setup+hand+'慢拉 '+short+'，分弓但不要停聲'+(extend||'。'),
-        sources:['crossing','connected'],
+        action:setup+hand+'慢拉 '+short+'，先分弓找換弦位置'+(extend||'。')+returnBowing,
+        sources:['crossing',...(adjacent?['bowCrossing']:[])],
         check:'再拉同一段，聽換弦有沒有碰到別條弦，再看 '+label(i)+' 有沒有更準。'+settings};
     }
     const transition=type==='shift'?'換把提示':type==='extension'?'伸指提示':type==='relocation'?'把位或落點不同':'空弦接按弦';

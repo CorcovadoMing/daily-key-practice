@@ -929,3 +929,25 @@ test('a measured bow connection keeps all scoped drills and the third drill’s 
  a.deepEqual(phaseNames(steady),['上行','下行']);
  a.doesNotMatch(steady.advise(),/接近安靜/);
 });
+
+test('adjacent reviewed crossing separates the preparatory drill from the chosen notation',()=>{
+ const f=setup({}),plan=f.fb.visiblePlan('major',key,{upMap:'{"55":{"s":1,"f":3}}'});
+ const marks=plan.slots.map((_,i)=>i===10?0:i===11?-27:null);
+ const packet={...plan,rounds:[{id:1,values:marks},{id:2,values:marks}]};
+ const z=f.practiceAdviceReport(packet);
+ a.match(z.drills.join(' '),/先分弓找換弦位置。接回原譜弓法；若譜上連弓，讓弓繼續走/);
+ a.equal(z.slur,undefined);
+ a.ok(z.drillSources.some(s=>s.includes('bowCrossing')));
+ a.doesNotMatch(z.issues.join(' '),/聽到你換弓|造成/);
+ const forSlot=(i,plan)=>packet.slots.map((s,j)=>j===i?{...s,plan}:s);
+ for(const v of [
+    {...packet,source:'score only'},
+    {...packet,slots:forSlot(11,null)},
+    {...packet,slots:forSlot(11,{...plan.slots[11].plan,string:'C'})},
+    {...packet,rounds:packet.rounds.map(r=>({...r,values:marks.map((m,i)=>i===10?null:m)}))},
+ ]){
+    const result=f.practiceAdviceReport(v);
+    a.ok(!result.drillSources.some(s=>s.includes('bowCrossing')));
+    a.doesNotMatch(result.drills.join(' '),/若譜上連弓/);
+ }
+});
