@@ -56,6 +56,20 @@ module.exports=(async()=>{
           if(next)assert.equal(tab,next);
         }
       }
+      if(width<=390){
+        await page.locator('#metro-settings').focus();
+        await page.keyboard.press('Enter');
+        for(let i=0;i<20&&!await page.locator('footer .footer-feedback').evaluate(e=>document.activeElement===e);i++){
+          await page.keyboard.press('Tab');
+          await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+        }
+        assert.equal(await page.locator('footer .footer-feedback').evaluate(e=>document.activeElement===e),true);
+        assert.equal(await page.locator('#metronome-panel').isVisible(),false,'Do not leave the dock over keyboard focus.');
+        assert.equal(await page.locator('footer .footer-feedback').evaluate(e=>{
+          const r=e.getBoundingClientRect(),hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);
+          return e===hit||e.contains(hit);
+        }),true,'Reveal the focused control without moving focus.');
+      }
       // A nonmodal dock stays open while a keyboard user visits other regions.
       // In that case a foreground native dialog must own the very first Escape.
       await page.locator('#history-settings summary').focus();
