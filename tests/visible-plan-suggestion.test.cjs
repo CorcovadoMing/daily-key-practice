@@ -951,3 +951,18 @@ test('adjacent reviewed crossing separates the preparatory drill from the chosen
     a.doesNotMatch(result.drills.join(' '),/若譜上連弓/);
  }
 });
+
+test('a completed adjacent crossing drill keeps its cello teacher reference after reopen',async()=>{
+ const cache={},f=setup(cache),plan=f.fb.visiblePlan('major',key,{upMap:'{"55":{"s":1,"f":3}}'});
+ f.setPlan(plan);
+ await f.press();f.ready();
+ for(let lap=0;lap<2;lap++)for(const [i,n] of f.target.entries()){
+  if(lap&&i===0)continue;
+  f.play(n,i===11?-27:0);
+ }
+ await f.press();
+ a.match(f.advise(),/兩音連弓換弦/);
+ const saved=JSON.parse(cache[latestKey(cache)]);
+ a.ok(saved.advice.drillSources?.some(ids=>ids.includes('bowCrossing')));
+ a.match(setup(cache).advise(),/兩音連弓換弦/);
+});
