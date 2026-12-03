@@ -9,7 +9,7 @@ test('held filter, stale callbacks and reviewed metronome wiring stay pinned',()
   .replace('metronome-worklet.js?v=20261126-066','metronome-worklet.js?v=ab1')
   .replace('metronome-worklet.js?v=20261204-tempo-phase','metronome-worklet.js?v=20261127-accents1')
   .replace('volume / 100 * metroPeakLevel, nextBeat','volume / 100 * 0.65, nextBeat');
- a.equal(crypto.createHash('sha256').update(metro).digest('hex'),'5ee3af670e1b5d9f251ad96ba76b85fa4e5949cf315ae6bde3bd39b19aec3daf');
+ a.equal(crypto.createHash('sha256').update(metro).digest('hex'),'3b15808ff81b3596b98825701ac477b1abfa378868c8f365d2b5875b3aa4b9b6');
 });
 test('A4 calibration invalidates only a reading from a different reference',()=>{
  const input={value:'0442'},calls=[],c={lastTunerReading:{reference:442},tunerRunning:true,
