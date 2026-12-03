@@ -7707,7 +7707,7 @@ function saveInlineFingering(id,direction,map,original='',resetAll=false){
   function legacyMetro() { schedule(); metroTimer = setInterval(schedule, 25); }
   function loadMetroWorklet() {
     if (!metroContext.audioWorklet || !window.AudioWorkletNode) throw new Error('不支援 AudioWorklet');
-    if (!workletModule) workletModule = metroContext.audioWorklet.addModule('./metronome-worklet.js?v=20261127-accents1').catch(error => { workletModule = null; throw error; });
+    if (!workletModule) workletModule = metroContext.audioWorklet.addModule('./metronome-worklet.js?v=20261204-tempo-phase').catch(error => { workletModule = null; throw error; });
     return workletModule;
   }
   // A resume may remain pending when the browser cannot start the context.

@@ -45,7 +45,7 @@ for(const rate of [44100,48000])test(`iOS generated audio bounded, clocks unchan
  }
 });
 test('audio asset cache bust and malformed peak clamping',()=>{
- assert.match(html,/metronome-worklet\.js\?v=20261127-accents1/);
+ assert.match(html,/metronome-worklet\.js\?v=20261204-tempo-phase/);
  for(const peakLevel of [4,Infinity,NaN,-1]) {const x=processor();x.send({type:'start',settings:{volume:200,peakLevel}});const peak=x.render(.2);assert.ok(Number.isFinite(peak)&&peak<=.85);}
 });
 test('six eighth-note clicks use independent 2+4 marks without changing tempo; zero accents is explicit',()=>{
@@ -110,4 +110,23 @@ test('cancelling startup removes its watchdog without notifying or starting a la
  x.api.stopMetro();await start;assert.equal(x.watchdogs().length,0);
  x.resolveResume();await nextTurn();
  assert.equal(x.$('metro-status').textContent,'');assert.equal(x.nodes.length,0);
+});
+
+for (const rate of [44100,48000]) for (const [before,after] of [[30,240],[240,30]]) test(`live BPM ${before}→${after} preserves fraction and beat order at ${rate} Hz`,()=>{
+ const x=processor(rate),near=(a,b)=>assert.ok(Math.abs(a-b)<=1/rate+1e-9,`${a} versus ${b}`);
+ x.send({type:'start',settings:{bpm:before,count:4,accentMask:3}});
+ x.render(.027);x.send({type:'configure',settings:{bpm:after}});
+ x.render(.036);near(x.messages[0].at,.05);
+ x.send({type:'configure',settings:{bpm:before}});x.render(.062);
+ const now=x.c.currentTime, fraction=(x.p.next-now)*before/60;
+ assert.ok(fraction>0&&fraction<1);
+ const expected=now+fraction*60/after;
+ x.send({type:'configure',settings:{bpm:after}});
+ near(x.p.next,expected);
+ x.send({type:'configure',settings:{volume:0,accentMask:2}});
+ near(x.p.next,expected);
+ x.render((expected-now)+60/after+.02);
+ assert.deepEqual(x.messages.map(m=>m.beat),[1,2,3]);
+ assert.deepEqual(x.messages.map(m=>m.accented),[true,true,false]);
+ near(x.messages[1].at,expected);near(x.messages[2].at-x.messages[1].at,60/after);
 });

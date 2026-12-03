@@ -6,7 +6,16 @@ class PracticeMetronome extends AudioWorkletProcessor {
     this.port.onmessage = ({ data }) => {
       if (data.type === 'stop') { this.running = false; this.clickStart = -Infinity; }
       if (data.type === 'configure' || data.type === 'start') {
+        const previousBpm = this.settings.bpm;
         Object.assign(this.settings, data.settings);
+        const bpm = this.settings.bpm;
+        // Keep the remaining fraction of the beat, not a deadline at the old BPM.
+        // The first 50 ms lead-in belongs to Start and is not part of a beat.
+        if (data.type === 'configure' && this.running && Number.isFinite(this.clickStart)
+          && previousBpm !== bpm && previousBpm > 0 && bpm > 0) {
+          const remaining = Math.max(0, Math.min(1, (this.next - currentTime) * previousBpm / 60));
+          this.next = currentTime + remaining * 60 / bpm;
+        }
         if (Number.isInteger(data.settings?.accent) && data.settings.accentMask === undefined) {
           delete this.settings.accentMask; // Support previous single-accent callers.
         }

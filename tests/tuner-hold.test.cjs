@@ -7,6 +7,7 @@ test('held filter, stale callbacks and reviewed metronome wiring stay pinned',()
  a.match(html,/frame\(raw\) \{[^\n]*\n[^\n]*\n\s*if \(generation !== tunerGeneration \|\| !tunerRunning\) return;/);
  const metro=html.slice(html.indexOf('  function legacyMetro()'),html.indexOf('  let tunerRelease'))
   .replace('metronome-worklet.js?v=20261126-066','metronome-worklet.js?v=ab1')
+  .replace('metronome-worklet.js?v=20261204-tempo-phase','metronome-worklet.js?v=20261127-accents1')
   .replace('volume / 100 * metroPeakLevel, nextBeat','volume / 100 * 0.65, nextBeat');
  a.equal(crypto.createHash('sha256').update(metro).digest('hex'),'5ee3af670e1b5d9f251ad96ba76b85fa4e5949cf315ae6bde3bd39b19aec3daf');
 });
