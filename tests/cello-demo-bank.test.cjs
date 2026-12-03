@@ -92,3 +92,31 @@ test('live speed swaps only unsounded notes and preserves cue, pitch, order, and
  p.stop();a.equal(states.at(-1),'idle');
  a.equal(new Set(stops.filter(x=>x.t===undefined).map(x=>x.id)).size,sources.length);
 });
+
+test('suspending the audio clock cancels pending notes, resets the indicator, and allows explicit replay',async()=>{
+ const vm=require('node:vm'),code=read('index.html').split('// SCALE_PRACTICE_START')[1].split('// SCALE_PRACTICE_END')[0];
+ const scope={module:{exports:{}}};vm.runInNewContext(code,scope);
+ let now=1000,ctx,listener,stopped=0,disconnected=0,cleared=0,started=0;
+ const updates=[];
+ class AudioContext{
+  state='running';currentTime=1;destination={};
+  constructor(){ctx=this;}
+  addEventListener(name,fn){a.equal(name,'statechange');listener=fn;}
+  async resume(){this.state='running';listener();}
+  async decodeAudioData(){return {duration:21.45};}
+  createGain(){return {gain:{setValueAtTime(){},linearRampToValueAtTime(){}},connect(){},disconnect(){disconnected++;}};}
+  createBufferSource(){return {playbackRate:{},start(){started++;},stop(t){if(t===undefined)stopped++;},connect(){}};}
+ }
+ const env={AudioContext,performance:{now:()=>now},fetch:async()=>({ok:true,text:async()=>read('fingerboard-editor.js')}),atob,setTimeout:()=>17,clearTimeout:id=>{a.equal(id,17);cleared++;}};
+ const player=scope.module.exports.celloDemoPlayer(env,{reference:()=>442,isCapturing:()=>false,asset:'bank'});
+ const view={target:[36,43,48].map(midi=>({midi})),demoKind:'scale',demoSpeed:1,demoUpdate:(state,message)=>updates.push([state,message])};
+ await player.toggle(view);a.equal(updates.at(-1)[0],'playing');a.equal(started,3);
+ ctx.state='suspended';listener();
+ a.deepEqual(updates.at(-1),['idle','示範播放已中斷，請再按一次播放。']);a.equal(stopped,3);a.equal(disconnected,1);a.equal(cleared,1);
+ now+=601;a.equal(player.blocked(),false);
+ await ctx.resume();a.equal(started,3,'unrelated resume never restarts old notes');a.equal(updates.at(-1)[0],'idle');
+ await player.toggle(view);a.equal(updates.at(-1)[0],'playing');a.equal(started,6);
+ const old=ctx;ctx.state='closed';listener();a.equal(updates.at(-1)[0],'idle');
+ await player.toggle(view);a.notEqual(ctx,old);a.equal(updates.at(-1)[0],'playing');a.equal(started,9);
+
+});
