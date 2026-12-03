@@ -5659,7 +5659,7 @@ function packFullTrace(trace, {countPrompt, budget=3000, encoder, unbounded=fals
 });
 // SCALE_PRACTICE_END
   </script>
-  <script src="fingerboard.js?v=20261203-163"></script>
+  <script src="fingerboard.js?v=20261203-163-editor-focus"></script>
   <script>
     'use strict';
     // All twelve pitch classes are represented once in each mode.
@@ -6440,7 +6440,9 @@ function saveInlineFingering(id,direction,map,original='',resetAll=false){
   }else{
     if(note.up||note.down||note.upMap||note.downMap)state.fingerings[id]=note;
     else delete state.fingerings[id];
-    persist();renderResults();
+    persist();
+    // Preserve the open board, focused note, and active practice controls.
+    boardInstances.get(id)?.updateAnnotations(note);
     showToast('指法已儲存');
   }
 }

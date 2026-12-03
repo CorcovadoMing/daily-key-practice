@@ -310,7 +310,7 @@
           if(semi<0||semi>maxPosition||s===active.position.string)continue;
           const x=xPositions[s],y=top+semi*step;
           const target=svgNode('g',{role:'button',tabindex:'0',
-            class:'cello-fb-alt',
+            class:'cello-fb-alt','data-string':s,
             'aria-label':'將音符換到'+OPEN[s].name+'弦，同音高位置'});
           target.append(svgNode('circle',{cx:x,cy:y,r:11,fill:'#d6f1da',
             stroke:'#428455','stroke-width':2,'stroke-dasharray':'2 2'}));
@@ -704,12 +704,14 @@
         previewMap:JSON.stringify(edit.pending),changed});
     }
     function closeEditor(){
-      const finishedDirection=edit.dir;
+      const finishedDirection=edit.dir,finishedMidi=edit.midi;
+      const refocus=finishedDirection!==null&&panels[finishedDirection].editor.contains(document.activeElement);
       edit.dir=null;edit.midi=null;edit.original={};edit.pending={};
       edit.undo=[];edit.showMore=false;
       stopTracking();
       render();
       announceDraft(finishedDirection);
+      if(refocus)focusEditingControl(panels[finishedDirection],null,finishedMidi);
     }
     function saveSession(){
       if(edit.dir===null)return;
@@ -958,8 +960,31 @@
     exerciseNav.append(activeStop);
     root.append(exerciseNav,scaleBlock,arpeggioSection,dialog);
 
+    // Rebuilt SVG and inline choices have no persistent DOM node. Restore
+    // only the exact focus the edited pane owned; leave external focus alone.
+    function focusEditingControl(pane,selector,midi){
+      const replacement=(selector&&pane.section.querySelector(selector))||
+        (midi!==null&&midi!==undefined?pane.viewport.querySelector('.cello-fb-note[data-midi="'+midi+'"]'):null);
+      if(!replacement||!replacement.getClientRects().length)return;
+      replacement.focus({preventScroll:true});
+      replacement.scrollIntoView?.({block:'nearest',inline:'nearest'});
+    }
+    function editingFocus(pane){
+      const active=document.activeElement;
+      if(!active||!pane.section.contains(active))return null;
+      if(active.matches('.cello-fb-note'))return {midi:active.dataset.midi};
+      if(active.matches('.cello-fb-alt'))return {selector:'.cello-fb-alt[data-string="'+active.dataset.string+'"]',midi:edit.midi};
+      if(active.matches('.cello-inline-choice'))return {selector:'.cello-inline-choice[data-string="'+active.dataset.string+'"]',midi:edit.midi};
+      if(active.matches('.cello-inline-finger'))return {selector:'.cello-inline-finger[data-finger="'+active.dataset.finger+'"]',midi:edit.midi};
+      if(pane.editor.contains(active))return {control:active,midi:edit.midi};
+      return null;
+    }
     function renderDirection(dir){
-      const pane=panels[dir],editing=edit.dir===dir,isArpeggio=dir==='arpeggio';
+      const pane=panels[dir],editing=edit.dir===dir,isArpeggio=dir==='arpeggio',focus=editingFocus(pane);
+      const restoreFocus=()=>{
+        if(!focus||focus.control&&!focus.control.disabled&&editing)return;
+        focusEditingControl(pane,focus.selector,focus.midi);
+      };
       const asymmetric=false; // 054: all major scales use the approved ascent and exact reverse.
       pane.section.hidden=mode==='major'&&dir==='down'&&!asymmetric;
       pane.viewport.setAttribute('aria-label',isArpeggio?'琶音指板，上下行相同':mode==='major'&&!asymmetric?'音階指板，上下行相同':dir==='up'?'上行音階':'下行音階'+(asymmetric?'，唯讀，沿用已儲存的共用自訂指法':''));
@@ -988,7 +1013,7 @@
         }:null,isArpeggio?remoteArpeggioDrafts:remoteDrafts,stringOrder==='ADGC',isArpeggio));
       const legend=makeLegend(pane.viewport);pane.legend.replaceWith(legend);pane.legend=legend;
       pane.editor.hidden=!editing;
-      if(!editing)return;
+      if(!editing){restoreFocus();return;}
       const count=Object.keys(edit.pending).length;
       const diff=Object.keys({...edit.original,...edit.pending}).filter(k=>
         JSON.stringify(edit.original[k])!==JSON.stringify(edit.pending[k])).length;
@@ -1011,7 +1036,7 @@
       const note=selectedNote();
       if(!note){
         pane.stringChoices.append(element('span',{class:'cello-inline-label'},'點選要修改的音符'));
-        return;
+        restoreFocus();return;
       }
       const current=proposedPosition(dir,note.midi);
       const semi=note.midi-OPEN[current.string].midi;
@@ -1021,7 +1046,7 @@
       for(let s=0;s<OPEN.length;s++){
         const offset=note.midi-OPEN[s].midi;
         if(offset<0||offset>24)continue;
-        const btn=element('button',{type:'button',class:'cello-inline-choice',
+        const btn=element('button',{type:'button',class:'cello-inline-choice','data-string':s,
           'aria-pressed':String(current.string===s)},
           OPEN[s].name+' 弦'+(offset===0?' · 空弦':' · '+offset+' 半音'));
         btn.addEventListener('click',()=>chooseString(s));
@@ -1032,12 +1057,13 @@
       }else{
         pane.fingerChoices.append(element('span',{class:'cello-inline-label'},'左手指號'));
         for(let finger=1;finger<=4;finger++){
-          const btn=element('button',{type:'button',class:'cello-inline-finger',
+          const btn=element('button',{type:'button',class:'cello-inline-finger','data-finger':finger,
             'aria-pressed':String(current.finger===finger)},String(finger));
           btn.addEventListener('click',()=>chooseFinger(finger));
           pane.fingerChoices.append(btn);
         }
       }
+      restoreFocus();
     }
     function render(){
       standardOrder.setAttribute('aria-pressed',String(stringOrder!=='ADGC'));
