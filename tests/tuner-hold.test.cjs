@@ -13,11 +13,16 @@ test('held filter, stale callbacks and reviewed metronome wiring stay pinned',()
 });
 test('A4 calibration invalidates only a reading from a different reference',()=>{
  const input={value:'0442'},calls=[],c={lastTunerReading:{reference:442},tunerRunning:true,
-  $:()=>input,a4Reference:()=>Math.max(430,Math.min(450,Number(input.value)||442)),
+  $:()=>input,
   smooth:{reset:()=>calls.push('reset')},renderTuner:()=>calls.push('clear'),tunerFeedback:value=>calls.push(value)};
- vm.runInNewContext(html.slice(html.indexOf("  $('tuner-a').onchange"),html.indexOf('  function closeTool')),c);
+ const calibration=html.slice(html.indexOf('  const normalizeA4'),html.indexOf('  const ignoreClick'));
+ vm.runInNewContext(calibration+';this.reference=a4Reference;'+html.slice(html.indexOf("  $('tuner-a').onchange"),html.indexOf('  function closeTool')),c);
+ a.equal(c.reference(),442);
+ input.value='4';a.equal(c.reference(),442,'typing a partial reference must not retune');
+ input.value='435';a.equal(c.reference(),442,'a complete but uncommitted value must not retune');
+ input.value='0442';
  input.onchange();a.equal(input.value,442);a.deepEqual(calls,['reset']);
- input.value='435';input.onchange();a.equal(input.value,435);a.deepEqual(calls,['reset','reset','clear','listening']);
+ input.value='435';input.onchange();a.equal(input.value,435);a.equal(c.reference(),435);a.deepEqual(calls,['reset','reset','clear','listening']);
  c.tunerRunning=false;c.lastTunerReading=null;input.value='2';input.onchange();
  a.equal(input.value,430);a.deepEqual(calls,['reset','reset','clear','listening','reset']);
 });

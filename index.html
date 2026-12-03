@@ -7895,7 +7895,10 @@ function saveInlineFingering(id,direction,map,original='',resetAll=false){
   });
   const smooth = new PitchWindow(); let lastSignal = 0;
   const tunerInputFloor = pitchInputFloor(navigator);
-  const a4Reference = () => Math.max(430, Math.min(450, Number($('tuner-a').value) || 442));
+  const normalizeA4 = value => Math.max(430, Math.min(450, Number(value) || 442));
+  // Tune against the last committed calibration, not a partially typed number.
+  let committedA4 = normalizeA4($('tuner-a').value);
+  const a4Reference = () => committedA4;
   const ignoreClick = window.CelloScalePractice.metronomeClickGate();
   const ignorePracticeClick = window.CelloScalePractice.metronomeClickGate();
   const clickIsAudible = () => metroRunning && Number($('metro-volume').value) > 0;
@@ -8003,7 +8006,7 @@ function saveInlineFingering(id,direction,map,original='',resetAll=false){
     });
   }
   $('tuner-a').onchange = () => {
-    const reference=a4Reference();
+    const reference=committedA4=normalizeA4($('tuner-a').value);
     $('tuner-a').value=reference;smooth.reset();
     // A held cent reading belongs to the A4 reference under which it was measured.
     if(lastTunerReading&&lastTunerReading.reference!==reference){
