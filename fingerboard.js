@@ -476,7 +476,9 @@
     // not reset accidentals for a pitch on that staff position.
     const accidentals=scoreAccidentals(sequence,key[1]);
     const allYs=sequence.map(note=>110-(staffStep(note)-18)*5);
-    const wrap=element('div',{class:'cello-scale-score',tabindex:'0','aria-label':(arpeggio?'琶音':'音階')+'上下行五線譜'});
+    // The responsive staff fits the score pane in one or two rows.
+    // Keep the labeled SVGs navigable to readers without a dead Tab stop.
+    const wrap=element('div',{class:'cello-scale-score',role:'group','aria-label':(arpeggio?'琶音':'音階')+'上下行五線譜'});
     const rows=[makeStaff(mode,key,arpeggio,sequence,{apex,total:sequence.length,accidentals,allYs})];
     wrap.append(rows[0]);
     const split=element('div',{class:'cello-score-split'});

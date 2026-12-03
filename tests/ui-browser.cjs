@@ -493,6 +493,17 @@ async function extras(page,width){
   assert.equal(await arrow.getAttribute('aria-expanded'),'false');
   await arrow.press('Space');
  }
+ // Responsive score graphics remain in the accessibility tree without
+ // consuming a keyboard stop when jumping from the card to practice.
+ for(const [kind,label] of [['scale','音階'],['arpeggio','琶音']]){
+  const score=card.locator(kind==='scale'?'.scale-exercise':'.arpeggio-section').getByRole('group',{name:label+'上下行五線譜',exact:true});
+  assert.equal(await score.getAttribute('tabindex'),null);
+  assert.equal(await score.evaluate(e=>e.scrollWidth-e.clientWidth),0);
+  assert.ok(await score.getByRole('img',{name:/低音譜號/}).count()>0);
+ }
+ await arrow.focus();
+ await page.keyboard.press('Tab');
+ assert.equal(await card.locator('.scale-exercise .scale-practice-demo').evaluate(e=>e===document.activeElement),true);
  for(const kind of ['scale','arpeggio']){
   const item=card.locator('.scale-practice[data-practice-kind="'+kind+'"]');
   const start=item.locator('.scale-start-chevron'),demo=item.locator('.scale-demo-chevron');
