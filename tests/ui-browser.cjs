@@ -539,7 +539,11 @@ async function visualViewportSettingsCheck(browser,base,width,dark){
    const button=document.querySelector('.scale-start-chevron[aria-expanded=true]');
    const panel=document.getElementById(button.getAttribute('aria-controls')),viewport=visualViewport;
    if(!panel.matches(':popover-open')||!panel.contains(document.activeElement))throw Error('Native popover lost focus');
-   const visible={width:Math.min(218,viewport.width-18),height:111,offsetLeft:26,offsetTop:41};
+   const a=button.getBoundingClientRect();
+   // Exercise bounds through viewport pan and resize while the anchor remains
+   // in view; the separate scroll suite exercises completely hidden anchors.
+   const visible={width:Math.min(218,viewport.width-18),height:111,
+      offsetLeft:Math.max(0,a.left-75),offsetTop:Math.max(0,a.top-60)};
    for(const key of Object.keys(visible))Object.defineProperty(viewport,key,{configurable:true,get:()=>visible[key]});
    function bounds(){
     const p=panel.getBoundingClientRect(),v=visible,margin=7;
@@ -653,4 +657,4 @@ async function visualViewportSettingsCheck(browser,base,width,dark){
     await page.close();
    }
  }finally{await browser?.close();await new Promise(res=>server.close(res));}
-})().then(()=>require('./dock-ux-browser.cjs')).then(()=>require('./dock-settings-keyboard-browser.cjs')).then(()=>require('./launch-text-reflow-browser.cjs')).then(()=>require('./history-heat-reflow-browser.cjs')).then(()=>require('./fifths-text-reflow-browser.cjs')).then(()=>require('./key-note-dismiss-browser.cjs')).then(()=>require('./demo-control-browser.cjs')).then(()=>require('./metro-recovery-browser.cjs')).catch(e=>{console.error(e);process.exitCode=1});
+})().then(()=>require('./dock-ux-browser.cjs')).then(()=>require('./dock-settings-keyboard-browser.cjs')).then(()=>require('./practice-settings-scroll-browser.cjs')).then(()=>require('./launch-text-reflow-browser.cjs')).then(()=>require('./history-heat-reflow-browser.cjs')).then(()=>require('./fifths-text-reflow-browser.cjs')).then(()=>require('./key-note-dismiss-browser.cjs')).then(()=>require('./demo-control-browser.cjs')).then(()=>require('./metro-recovery-browser.cjs')).catch(e=>{console.error(e);process.exitCode=1});
