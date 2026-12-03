@@ -1003,3 +1003,24 @@ test('no adjacent reference for incompatible notes, unknown fingering, actual op
    a.ok(!(z.drillSources??[]).some(s=>s.includes('openReference')));
  }
 });
+
+
+test('one substantially off current stopped tone suggests retest, not cause or repeated bias',()=>{
+ const f=setup({}),keyF=['F',-1,'F G A B♭ C D E'],plan=f.fb.visiblePlan('major',keyF);
+ const report=(values,extra={})=>f.practiceAdviceReport({...plan,reference:442,rounds:[{id:1,values}],...extra});
+ const values=plan.slots.map((_,i)=>i===0?28:null);
+ a.equal(plan.slots[0].midi,41);
+ const current=report(values);
+ a.deepEqual(Array.from(current.issues),['上行：這次只量到 F，偏高 28¢。']);
+ a.match(current.drills[0],/同樣設定（A4 442 Hz），慢拉 F.*再重測.*接近零線/);
+ a.doesNotMatch(current.drills.join(' '),/反覆|琴橋|琴枕|換弦|換把|調弦/);
+ a.deepEqual(Array.from(report(values.map(v=>v===null?null:12)).drills),[]);
+ a.deepEqual(Array.from(report(values.map(v=>v===null?null:51)).drills),[]);
+ const high=values.map((v,i)=>i===1?0:v);
+ a.doesNotMatch(report(high).issues.join(' '),/只量到/);
+ const archive=report(values,{restored:true,values});
+ a.doesNotMatch(archive.issues.join(' '),/這次只量到/);
+ const descending=plan.slots.map((_,i)=>i===plan.slots.length-1?-23:null);
+ a.match(report(descending).issues.join(' '),/下行：這次只量到 F，偏低 23¢/);
+ a.match(report(values,{rounds:[{id:1,values},{id:2,values}]}).issues.join(' '),/反覆偏高/);
+});
