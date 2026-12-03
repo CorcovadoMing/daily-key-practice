@@ -35,9 +35,20 @@ module.exports=(async()=>{
         }
         await page.keyboard.press('Tab');
         const tab=await focus();
+        const outside=!next;
+        if(outside)await page.locator('#history-settings summary').evaluate(summary=>{
+          if(document.activeElement!==summary)throw Error('Tab did not reach history');
+          summary.addEventListener('keydown',e=>{
+            if(e.key==='Escape'&&e.isTrusted&&!e.defaultPrevented)summary.dataset.ownEscape='yes';
+          },{once:true});
+        });
         await page.keyboard.press('Escape');
         assert.equal(await popup.isVisible(),false);
-        assert.equal(await focus(),trigger);
+        if(outside){
+          const summary=page.locator('#history-settings summary');
+          assert.equal(await summary.evaluate(e=>document.activeElement===e),true,'Escape must keep focus on the outside history control.');
+          assert.equal(await summary.getAttribute('data-own-escape'),'yes','The outside history control still receives its Escape.');
+        }else assert.equal(await focus(),trigger);
         await button.click();
         assert.notEqual(await focus(),field,'Touch/pointer opening should not summon a numeric keyboard.');
         const boxes=await popup.boundingBox();

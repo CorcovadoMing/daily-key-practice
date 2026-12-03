@@ -4065,6 +4065,9 @@ function packFullTrace(trace, {countPrompt, budget=3000, encoder, unbounded=fals
       // A foreground dialog owns Escape (including its unsaved-edit guard).
       // Dismiss our background settings without intercepting or moving focus.
       if(modal&&!modal.contains(panel)){close(false);return;}
+      // A nonmodal dock may stay open after Tab moves to the practice page.
+      // Dismiss it without consuming that control's Escape or moving its focus.
+      if(options.uncoverDockFocus&&!panel.contains(event.target)&&!trigger.contains(event.target)){close(false);return;}
       event.preventDefault();event.stopPropagation();close(true);
     };
     function close(focus){
