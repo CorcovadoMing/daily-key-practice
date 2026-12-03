@@ -966,3 +966,40 @@ test('a completed adjacent crossing drill keeps its cello teacher reference afte
  a.ok(saved.advice.drillSources?.some(ids=>ids.includes('bowCrossing')));
  a.match(setup(cache).advise(),/兩音連弓換弦/);
 });
+
+test('confirmed adjacent open references survive a finished practice and keep same pitch distinct from octave',async()=>{
+ for(const {midi,alternate,wants} of [
+   {midi:48,alternate:false,wants:/C 空弦.+作八度參照；兩音分開拉，聽兩音的八度是否穩定/},
+   {midi:43,alternate:true,wants:/G 空弦.+作同度參照；兩音分開拉，聽兩音是否同高/},
+ ]){
+   const cache={},holder=setup({});
+   const f=setup(cache,'',()=>false,p=>alternate?holder.fb.visiblePlan('major',key,{upMap:'{"43":{"s":0,"f":4}}'}):p);
+   const i=f.startPlan.slots.findIndex(s=>s.midi===midi&&s.direction==='up');
+   a.ok(i>=0);
+   await f.press();f.ready();
+   for(let lap=0;lap<2;lap++)for(const [j,n] of f.target.entries()){
+     if(lap&&j===0)continue;
+     f.play(n,j===i?-24:0);
+   }
+   await f.press();
+   a.match(f.advise(),wants);
+   a.match(f.advise(),/A4 443 Hz/);
+   a.match(f.advise(),/Antonio Lysy/);
+   a.match(setup(cache).advise(),wants);
+   a.match(setup(cache).advise(),/Antonio Lysy/);
+   a.equal(f.network,0);
+ }
+});
+
+test('no adjacent reference for incompatible notes, unknown fingering, actual opens, or inconsistent readings',()=>{
+ const f=setup({}),p=f.startPlan;
+ for(const [midi,kind] of [[52,'interval'],[43,'open'],[48,'finger'],[48,'source'],[48,'sign']]){
+   const i=p.slots.findIndex(s=>s.midi===midi&&s.direction==='up');
+   a.ok(i>=0);
+   const slots=kind==='finger'?p.slots.map((s,j)=>j===i?{...s,plan:{...s.plan,fingersReviewed:false}}:s):p.slots;
+   const rounds=[-24,kind==='sign'?26:-25].map((m,id)=>({id:id+1,values:slots.map((_,j)=>j===i?m:null)}));
+   const z=f.practiceAdviceReport({...p,slots,rounds,source:kind==='source'?'score only':p.source});
+   a.doesNotMatch(z.drills.join(' '),/作同度參照|作八度參照/);
+   a.ok(!(z.drillSources??[]).some(s=>s.includes('openReference')));
+ }
+});
