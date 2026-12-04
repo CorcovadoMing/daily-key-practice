@@ -1024,3 +1024,18 @@ test('one substantially off current stopped tone suggests retest, not cause or r
  a.match(report(descending).issues.join(' '),/下行：這次只量到 F，偏低 23¢/);
  a.match(report(values,{rounds:[{id:1,values},{id:2,values}]}).issues.join(' '),/反覆偏高/);
 });
+
+
+test('isolated front drift suggests the preceding score note only if that same lap heard it',()=>{
+ const f=setup({}), slots=f.startPlan.slots;
+ const i=slots.findIndex((n,j)=>j>0&&n.name==='E'&&n.octave===3&&slots[j-1].name==='D'&&n.direction===slots[j-1].direction);
+ a.ok(i>0,'real score contains adjacent D3 and E3');
+ const marks=slots.map((_,j)=>j===i?8:j===i-1?4:null);
+ const data=Array.from({length:12},(_,j)=>({ms:50+j*48,cents:j<4?22:5,slot:i,lap:17,segment:2}));
+ const packet={...f.startPlan,reference:440,trend:{start:0,end:620,reference:440,data},rounds:[{id:17,values:marks}]};
+ const run=p=>f.practiceAdviceReport(p).drills.join(' ');
+ a.match(run(packet),/D3 → E3/);
+ const absent=marks.map((v,j)=>j===i-1?null:v);
+ a.doesNotMatch(run({...packet,rounds:[{id:16,values:marks},{id:17,values:absent}]}),/D3 → E3/);
+ a.doesNotMatch(run({...packet,restored:true}),/D3 → E3/);
+});
