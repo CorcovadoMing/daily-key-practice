@@ -25,5 +25,18 @@ await click(opener);A.equal(await input.inputValue(),'有儲存的修改');
 await input.fill('暫時');await p.keyboard.press('Escape');A.equal(await status.textContent(),'請先儲存或取消編輯。');
 await input.fill('有儲存的修改');A.equal(await status.textContent(),'');A.deepEqual(errors,[]);
 await p.keyboard.press('Escape');await dialog.waitFor({state:'detached'});
+// Empty original: Clear restores the original and must clear the warning.
+await click(opener);await input.fill('暫時');await p.keyboard.press('Escape');
+await click(dialog.getByRole('button',{name:'清空',exact:true}));
+A.equal(await status.textContent(),'請先儲存或取消編輯。'); // Saved original is nonempty.
+await click(dialog.getByRole('button',{name:'取消',exact:true}));
+await dialog.waitFor({state:'detached'});
+await p.evaluate(()=>localStorage.removeItem('daily-key-practice:experimental:key-note:major-0'));
+await click(opener);A.equal(await input.inputValue(),'');
+await input.fill('不要儲存');await p.keyboard.press('Escape');A.equal(await status.textContent(),'請先儲存或取消編輯。');
+await click(dialog.getByRole('button',{name:'清空',exact:true}));A.equal(await input.inputValue(),'');A.equal(await status.textContent(),'');
+A.equal(await input.evaluate(e=>document.activeElement===e),true);await p.keyboard.press('Escape');await dialog.waitFor({state:'detached'});
+A.equal(await opener.evaluate(e=>e===document.activeElement),true);
+A.equal(await p.evaluate(()=>localStorage.getItem('daily-key-practice:experimental:key-note:major-0')),null);A.deepEqual(errors,[]);
 console.log(JSON.stringify({kind:'key-note-dismiss',width,zoom,colorScheme,passed:true}));await p.close();}
 }finally{await b?.close();server.close();}})().catch(e=>{console.error(e);process.exitCode=1});
