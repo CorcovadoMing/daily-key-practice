@@ -26,3 +26,16 @@ test('deterministic non-periodic noise remains rejected at quiet and loud levels
   assert.equal(detectPitch(x,48000),null,`noise seed ${seed}, amplitude ${amplitude}`);
  }
 });
+
+test('opt-in pointer reads only latest pair without altering the usual pitch window',()=>{
+ const m=new PitchWindow(),hz=c=>442*2**(c/1200), close=(got,want)=>assert.ok(Math.abs(got-hz(want))<1e-8);
+ assert.equal(m.recentPair(),null);
+ for(const c of [-10,-5,0,10])m.push(hz(c));
+ close(m.push(hz(20)),3);
+ close(m.recentPair(),15);
+ close(m.push(hz(30)),11);
+ close(m.recentPair(),25);
+ close(m.push(hz(1000)),1000);
+ close(m.recentPair(),1000);
+ m.reset(); assert.equal(m.recentPair(),null);
+});
