@@ -1039,3 +1039,19 @@ test('isolated front drift suggests the preceding score note only if that same l
  a.doesNotMatch(run({...packet,rounds:[{id:16,values:marks},{id:17,values:absent}]}),/D3 → E3/);
  a.doesNotMatch(run({...packet,restored:true}),/D3 → E3/);
 });
+
+test('visible bow advice names only accepted neighbors from the matching lap',()=>{
+ const f=setup({}),plan=f.fb.visiblePlan('major',key);
+ const at=3,notes=plan.slots,valid=notes.map((_,i)=>i>=at-1&&i<=at+1?0:null);
+ const pkt={connection:{kind:'rough',from:at,to:at+1,lap:4}};
+ const packet=(rows)=>({values:valid,final:true,mode:'single',
+   planDiagnostics:{...plan,measured:true,restored:false,practiceAdvice:{issues:[],drills:[],drillSources:[]},rounds:rows},
+   loudness:pkt});
+ const label=i=>notes[i].name+(Math.floor(notes[i].midi/12)-1);
+ f.view.update('idle','',null,at,442,packet([{id:4,values:valid}]));
+ a.ok(f.advise().includes('接回已對上的 '+[at-1,at,at+1].map(label).join(' → ')));
+ a.ok(!f.advise().includes('→ '+label(at+2)));
+ f.view.update('idle','',null,at,442,packet([{id:3,values:valid}]));
+ a.match(f.advise(),/再拉這兩音/);
+ a.doesNotMatch(f.advise(),/接回已對上的/);
+});

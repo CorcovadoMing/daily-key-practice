@@ -71,7 +71,7 @@ test('one lap reports only a measured short interruption, rough join, or local d
     assert.match(advice.observation,copy);
     assert.match(advice.action,/如果這裡本來要拉得連貫.*原本的弓法慢拉 D → E 兩次/);
     assert.match(advice.action,/同一弓的話.*讓弓繼續走.*要換弓的話.*不刻意加重音/);
-    assert.match(advice.check,/前後各一音.*如果本來就要斷開，不用把兩音接起來/);
+    assert.match(advice.check,/再拉這兩音.*如果本來就要斷開，不用把兩音接起來/);
     assert.ok(advice.check.includes({break:'有沒有空隙',dip:'突然掉下去',rough:'有沒有沙聲'}[expected]));
   }
   for(const controls of [{lap:2},{slot:4},{slot:2},{pause:270},{pause:27},{kind:'step'},{kind:'bright'},{kind:'one'},
@@ -95,7 +95,7 @@ test('only two reviewed adjacent strings earn a conditional bow-crossing drill',
     assert.match(out.action,/如果這裡本來要拉得連貫.*先用同一弓.*弓只轉到能乾淨碰到下一弦.*照原弓法慢拉 D → E 兩次；原本要換弓，就保留換弓/);
     assert.match(html,/bowCrossing:\{[^\n]*24-improving-string-crossings/);
     assert.doesNotMatch(out.observation,/弓高|同一弓|手腕|弓臂/);
-    assert.match(out.check,/前後各一音.*沙聲.*如果本來就要斷開/);
+    assert.match(out.check,/再拉這兩音.*沙聲.*如果本來就要斷開/);
     assert.equal(loud.suggestion({...trace,processing:true},direction,'D','E',plan(a,b)),null);
   }
 });
@@ -302,4 +302,28 @@ test('a centered near-silent bow join may be corroborated by both overlapping sh
   assert.deepEqual([actual?.kind,actual?.from,actual?.to],['break',2,3]);
   for(const control of [{core:.007},{left:.055},{right:.055},{recovered:.026},{omit:594},{processed:true},{muted:true},{metro:true}])
     assert.equal(probe(control),null,JSON.stringify(control));
+});
+
+test('a measured join only names surrounding score notes from one accepted round and direction',()=>{
+  const slots=[['C',48,'up'],['D',50,'up'],['E',52,'up'],['F',53,'up'],['E',52,'down']].map(
+    ([name,midi,direction])=>({name,midi,direction}));
+  const trace={connection:{kind:'rough',from:1,to:2,lap:4}};
+  const plan=(rows,source='confirmed/visible plan')=>({slots,rounds:rows,source});
+  const render=(rows,opts={})=>loud.suggestion(opts.trace||trace,'上行','D3','E3',plan(rows,opts.source));
+  const valid={id:4,values:[0,-11,4,-3,0]};
+  assert.match(render([valid]).check,/接回已對上的 C3 → D3 → E3 → F3/);
+  assert.match(render([{id:4,values:[0,-11,4,null,0]}]).check,/C3 → D3 → E3.*沙聲/);
+  assert.doesNotMatch(render([{id:4,values:[0,-11,4,null,0]}]).check,/F3/);
+  assert.match(render([{id:4,values:[null,-11,4,-3,0]}]).check,/D3 → E3 → F3/);
+  const edge={connection:{kind:'break',from:2,to:3,lap:4}};
+  const atPeak=loud.suggestion(edge,'上行','E3','F3',plan([valid]));
+  assert.doesNotMatch(atPeak.check,/F3 → E3/);
+  for(const v of [
+    render([{...valid,id:3}]), render([valid,valid]), render([valid],{source:'score only'}),
+    render([{id:4,values:[0,null,4,-3,0]}]), render([{id:4,values:[0,-11,4,Infinity,0]}],{trace:edge})
+  ]){
+    assert.doesNotMatch(v.check,/接回已對上的|前後各一音/);
+    assert.match(v.check,/再拉這兩音/);
+  }
+  assert.equal(loud.suggestion({...trace,metronome:true},'上行','D3','E3',plan([valid])),null);
 });
