@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#f7f6f2">
-  <meta name="site-version" content="20261206-178-experimental">
+  <meta name="site-version" content="20261206-179-experimental">
   <meta name="description" content="大提琴每日 24 調練習：12 個大調與 12 個古典旋律小調，上行升六、七級，下行恢復自然小調，支援課堂同步。">
   <title>弓弦的每日音階練習｜大提琴 24 調音階練習</title>
   <script>
@@ -931,6 +931,12 @@
     #pitch-detector:disabled :is(label,input){cursor:default}
     #pitch-detector-locked,.pitch-detector-hint{font-size:.75rem;color:var(--muted)}
     .pitch-detector-hint{margin:0 0 8px;line-height:1.5}
+    .practice-input-setting{display:grid;gap:4px;min-width:0;margin-block:3px 10px}
+    .practice-input-setting[hidden]{display:none}
+    .practice-input-controls{display:flex;flex-wrap:wrap;align-items:center;gap:6px;min-width:0}
+    .practice-input-controls :is(select,button){min-height:44px;max-width:100%}
+    .practice-input-controls select{flex:1 1 12rem;min-width:0}
+    .practice-input-setting small{overflow-wrap:anywhere}
     .appearance-toggle{display:grid;place-items:center;min-height:44px;min-width:44px;padding:0}
     #appearance-toggle{color:var(--ink);flex:none}
     #appearance-toggle:focus-visible{outline:2px solid #4c81b3;border-radius:8px;outline-offset:-2px}
@@ -1697,6 +1703,14 @@
             </fieldset>
           </div>
           <p class="pitch-detector-hint" id="pitch-detector-hint">這是建議設定：目前測試中，傳統較能跟上輕拉的音，智慧在開節拍器調音時較穩。</p>
+          <div class="practice-input-setting" id="practice-input-setting" hidden>
+            <label class="mode-setting-label" for="practice-audio-input">麥克風</label>
+            <div class="practice-input-controls">
+              <select id="practice-audio-input" aria-describedby="practice-input-info"><option value="">系統預設</option></select>
+              <button id="practice-audio-refresh" type="button" class="room-action">更新裝置</button>
+            </div>
+            <small id="practice-input-info" role="status"></small>
+          </div>
           <div class="mode-setting-row">
           <span class="mode-setting-label" id="launch-order-label">抽選順序</span>
           <fieldset class="launch-mode" aria-labelledby="launch-order-label">
@@ -1823,7 +1837,7 @@
         </div>
     </details>
   </main>
-  <footer class="container"><small class="local-audio-note">聲音與音準分析只在本機處理，不會上傳。</small><a class="footer-feedback" href="https://docs.google.com/forms/d/e/1FAIpQLSf2u4NBtitR1g2aFGlrPtaUv4qovDPYnUWk9lPy1XW8KdGshg/viewform" referrerpolicy="no-referrer">匿名意見回饋（不需登入）</a><span class="site-version" aria-label="網站版本">20261206-178-experimental · <a href="../" aria-label="返回正式版 Stable" style="color:inherit;text-decoration:underline;text-underline-offset:3px">Stable</a></span></footer>
+  <footer class="container"><small class="local-audio-note">聲音與音準分析只在本機處理，不會上傳。</small><a class="footer-feedback" href="https://docs.google.com/forms/d/e/1FAIpQLSf2u4NBtitR1g2aFGlrPtaUv4qovDPYnUWk9lPy1XW8KdGshg/viewform" referrerpolicy="no-referrer">匿名意見回饋（不需登入）</a><span class="site-version" aria-label="網站版本">20261206-179-experimental · <a href="../" aria-label="返回正式版 Stable" style="color:inherit;text-decoration:underline;text-underline-offset:3px">Stable</a></span></footer>
   <nav id="floating-practice-nav" class="practice-float" aria-label="練習清單快速跳轉" hidden>
     <span class="practice-float-title">練習清單</span>
     <div class="practice-float-list" id="floating-practice-list"></div>
@@ -2704,10 +2718,11 @@ function packFullTrace(trace, {countPrompt, budget=3000, encoder, unbounded=fals
   }
   // Share input capture, with a shorter period estimate available for practice.
   // The tuner retains its longer window for a steadier display.
-  function micCapture(env, detect, floor, suppress = () => false, detectFast = null, suppressFast = suppress, onInput = () => {}) {
+  function micCapture(env, detect, floor, suppress = () => false, detectFast = null, suppressFast = suppress, onInput = () => {}, inputChoice = () => '', onInputDevice = () => {}) {
     let session = null;
     const failures = error => error.name === 'NotAllowedError'
       ? '未取得麥克風權限，請在瀏覽器允許後重試。'
+      : error.name === 'OverconstrainedError' && error.constraint === 'deviceId' ? '選定的麥克風無法使用，請回練習設定切換後再試。'
       : error.name === 'NotFoundError' ? '找不到麥克風，請檢查裝置。'
       : '無法收音：' + error.message;
     function dropGraph(s, keepPendingInput = false) {
@@ -2749,9 +2764,10 @@ function packFullTrace(trace, {countPrompt, budget=3000, encoder, unbounded=fals
     async function acquire(s) {
       try {
         ensureContext(s);
-        const stream = await env.navigator.mediaDevices.getUserMedia({
-          audio: {echoCancellation:false, noiseSuppression:false, autoGainControl:false}, video:false
-        });
+        const requested=inputChoice();
+        const audio={echoCancellation:false,noiseSuppression:false,autoGainControl:false};
+        if(requested)audio.deviceId={exact:requested};
+        const stream=await env.navigator.mediaDevices.getUserMedia({audio,video:false});
         if (session !== s || !s.listeners.size) {
           stream.getTracks().forEach(track => track.stop());
           if (session === s) { session = null; dropGraph(s); }
@@ -2761,6 +2777,11 @@ function packFullTrace(trace, {countPrompt, budget=3000, encoder, unbounded=fals
         s.stream = stream;
         const context = s.context, tracks = stream.getAudioTracks();
         if (!tracks.length || tracks.every(track => track.readyState === 'ended')) throw new Error('麥克風未能啟動。');
+        const selected=tracks.find(track=>track.readyState!=='ended');
+        let actual='';
+        try {actual=selected.getSettings?.()?.deviceId??'';} catch {}
+        if(requested&&actual&&requested!==actual)throw new Error('瀏覽器選了其他麥克風，請回練習設定切換後再試。');
+        try {onInputDevice({label:selected.label??'',verified:!requested||actual===requested});} catch {}
         tracks.forEach(track => track.onended = () => fail(s,'麥克風已中斷，請重新開始。'));
         const source = s.source = context.createMediaStreamSource(stream);
         const analyser = s.analyser = context.createAnalyser();
@@ -7997,9 +8018,46 @@ function saveInlineFingering(id,direction,map,original='',resetAll=false){
   const ignoreClick = window.CelloScalePractice.metronomeClickGate();
   const ignorePracticeClick = window.CelloScalePractice.metronomeClickGate();
   const clickIsAudible = () => metroRunning && Number($('metro-volume').value) > 0;
+  const chosenInput=(()=>{
+    const wrapper=$('practice-input-setting'),field=$('practice-audio-input'),refresh=$('practice-audio-refresh'),info=$('practice-input-info');
+    const media=window.navigator?.mediaDevices;
+    if (!field?.addEventListener || !media?.enumerateDevices) return {id:()=>'',busy:()=>{},active:()=>{}};
+    let value='', busy=false, scanning=false;
+    const help='調音器與音階練習共用。先停止收音再切換。';
+    const say=text=>{info.textContent=text;};
+    const sync=()=>{field.disabled=busy||scanning;refresh.disabled=busy||scanning;};
+    wrapper.hidden=false;say(help);
+    field.addEventListener('change',()=>{if(busy||scanning){field.value=value;return;}value=field.value;say(help);});
+    refresh.addEventListener('click',async()=>{
+      if(busy||scanning)return;
+      scanning=true;sync();
+      try {
+        const devices=await media.enumerateDevices();
+        // Keep site-scoped identifiers and display names in DOM memory only.
+        const available=devices.filter(d=>d.kind==='audioinput'&&d.deviceId&&d.deviceId!=='default'&&d.deviceId!=='communications');
+        field.replaceChildren(new Option('系統預設',''));
+        const known=new Set();
+        for(const device of available){
+          if(known.has(device.deviceId))continue;known.add(device.deviceId);
+          field.add(new Option(device.label||'麥克風 '+known.size,device.deviceId));
+        }
+        // Do not silently substitute a different microphone after unplugging.
+        if(value&&!known.has(value))field.add(new Option('上次選擇（目前未列出）',value));
+        field.value=value;
+        if(!busy)say(known.size?help:'瀏覽器尚未列出其他麥克風。可先用系統預設開一次收音，再停止並更新裝置。');
+      } catch {if(!busy)say('目前讀不到裝置清單；仍可使用系統預設。');}
+      finally {scanning=false;sync();}
+    });
+    return {
+      id:()=>value,
+      busy:state=>{busy=state;sync();if(busy)say('正在收音或等待授權，停止後可切換。');else say(help);},
+      active:info=>say(!info.verified?'收音已啟動，但瀏覽器未確認所選裝置。':info.label?'目前收音：'+info.label+'。停止後可切換。':'收音已啟動，停止後可切換。')
+    };
+  })();
   const capture = window.CelloScalePractice.micCapture(window,detectPitch,tunerInputFloor,
     (frequency,now) => ignoreClick(frequency,now,clickIsAudible()), detectPitch,
-    (frequency,now) => ignorePracticeClick(frequency,now,clickIsAudible()), clickSession.input);
+    (frequency,now) => ignorePracticeClick(frequency,now,clickIsAudible()),
+    active=>{clickSession.input(active);chosenInput.busy(active);},chosenInput.id,chosenInput.active);
   const demo = window.CelloScalePractice.celloDemoPlayer(window,{
     reference:a4Reference,isCapturing:()=>scalePractice.isCapturing(),
     asset:'./fingerboard-editor.js?v=20261126-cello-audio-2'

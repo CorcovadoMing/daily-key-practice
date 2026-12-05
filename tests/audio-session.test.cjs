@@ -70,3 +70,33 @@ test('denied permission returns to playback without leaving the mic marked activ
  const d=phone(), f=fixture(d);f.s.click(true);const release=f.mic.subscribe(subscriber);
  f.deny();await tick();release();assert.deepEqual(d.events,['playback','auto','playback']);
 });
+
+test('explicit input is shared with both tools; a mismatched route ends before analysis',async()=>{
+ const events=[],requests=[],active=[];
+ let actual='external',choice='external',track;
+ const env={isSecureContext:true,AudioContext:class{
+  get state(){return 'running';}resume(){return Promise.resolve();}close(){return Promise.resolve();}
+  createMediaStreamSource(){events.push('analysis');return {connect(){},disconnect(){}};}
+  createAnalyser(){return {disconnect(){}};}
+ },setInterval(){},clearInterval(){},clearTimeout(){},navigator:{mediaDevices:{async getUserMedia(params){
+  requests.push(params);track={label:'Test input',readyState:'live',stop(){this.readyState='ended';},
+   getSettings(){return {deviceId:actual};}};
+  return {getTracks:()=>[track],getAudioTracks:()=>[track]};
+ }}}};
+ const mic=micCapture(env,()=>null,.0002,undefined,null,undefined,()=>{},()=>choice,x=>active.push(x));
+ const errors=[],sub={ready(){events.push('ready')},frame(){},error(x){errors.push(x)}};
+ const one=mic.subscribe(sub);await tick();choice='other';
+ const two=mic.subscribe(sub);await tick();
+ assert.equal(requests.length,1);
+ assert.equal(requests[0].audio.deviceId.exact,'external');
+ assert.equal(requests[0].video,false);
+ assert.equal(active[0].verified,true);
+ assert.deepEqual(events,['analysis','ready','ready']);
+ one();assert.equal(track.readyState,'live');two();assert.equal(track.readyState,'ended');
+ actual='internal';mic.subscribe(sub);await tick();
+ assert.equal(requests[1].audio.deviceId.exact,'other');
+ assert.equal(track.readyState,'ended');assert.match(errors[0],/其他麥克風/);
+ assert.deepEqual(events,['analysis','ready','ready']);
+ choice='';mic.subscribe(sub);await tick();assert.equal(requests[2].audio.deviceId,undefined);
+ assert.equal(active.at(-1).label,'Test input');
+});
