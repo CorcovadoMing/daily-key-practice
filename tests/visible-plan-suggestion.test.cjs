@@ -285,7 +285,7 @@ test('only deterministic distinct qualified slot/lap fragments report timing, an
  const badSlot=seed(10,5,3400,[-30,-30,-30,0,0,0,0,0,0]);
  const input={...p,trend:{data:[...front,...tail,...stable,...wobble,...badSlot],start:0,end:4100,reference:443}};
  const report=f.practiceAdviceReport(input);
- a.equal(report.issues.length,3);a.equal(report.drills.length,1);
+ a.equal(report.issues.length,3);a.equal(report.drills.length,3);
  a.deepEqual(Array.from(f.measuredTrendIssues(input),x=>x.type),['bow-front','bow-tail','bow-wobble']);
  a.equal(f.measuredTrendMetrics(input).length,4); // stable can compare; not described as a fault
  a.equal(f.measuredTrendIssues({...input,trend:{...input.trend,data:[...front,null]}}).length,0);
@@ -482,14 +482,16 @@ test('mixed timing observations never assign another notes tail cue to the first
  const front=[-25,-25,-25,3,3,3,3,3,3],tail=[1,1,1,1,1,1,23,24,25];
  const ask=(curves)=>f.practiceAdviceReport({...f.startPlan,reference:443,detector:'SwiftF0',rounds:[{id:1,values}],trend:{start:0,end:2400,reference:443,data:curves.flatMap((v,i)=>seg(i+1,200+i*660,v))}});
  const a1=ask([front,tail,front]);
- a.equal(a1.issues.length,3);a.equal(a1.drills.length,1);a.equal(a1.metric.type,'front');
+ a.equal(a1.issues.length,3);a.equal(a1.drills.length,3);a.equal(a1.metric.type,'front');
  a.match(a1.drills[0],/弓毛先放穩再起音/);
  a.doesNotMatch(a1.drills[0],/後半|上行：C 弦上的 E|其他有走勢/);
- a.match(a1.drills[0],/同樣練法也可用在「上行：C 弦上的 F」/);
+ a.match(a1.drills[1],/上行：C 弦上的 E.*後半仍維持速度/);
+ a.match(a1.drills[2],/上行：C 弦上的 F.*弓毛先放穩再起音/);
  const a2=ask([tail,front,tail]);
  a.equal(a2.issues.length,3);a.equal(a2.metric.type,'tail');a.match(a2.drills[0],/後半仍維持速度/);
  a.doesNotMatch(a2.drills[0],/再起音|上行：C 弦上的 E|其他有走勢/);
- a.match(a2.drills[0],/同樣練法也可用在「上行：C 弦上的 F」/);
+ a.match(a2.drills[1],/上行：C 弦上的 E.*弓毛先放穩再起音/);
+ a.match(a2.drills[2],/上行：C 弦上的 F.*後半仍維持速度/);
 });
 
 test('actual mixed D/E/F tracing keeps every observation in report and suggests only matching-phase advice', async()=>{
@@ -508,11 +510,14 @@ test('actual mixed D/E/F tracing keeps every observation in report and suggests 
    a.match(drill,/其他有走勢變化的音/);
  }else{
    a.match(drill,/拿「上行：C 弦上的 D」.*弓毛先放穩再起音.*上行：C 弦上的 F/);
-   a.doesNotMatch(drill,/後半仍維持速度|上行：C 弦上的 E|其他有走勢變化的音/);
+   a.match(drill,/上行：C 弦上的 E.*後半仍維持速度/);
+   a.match(drill,/上行：C 弦上的 F.*弓毛先放穩再起音/);
+   a.doesNotMatch(drill,/其他有走勢變化的音/);
  }
  a.equal(f.network,0);
  const restored=setup(cache).advise().replace('上次保留的建議 ','');
- a.equal(restored,text);
+ a.equal(restored,text.replace('  兩音一弓 下次練法：一音一弓',''));
+ a.equal(sections(setup(cache)).flatMap(n=>n.children.filter(c=>c.tag==='ol').flatMap(c=>c.children)).length,5);
 });
 
 test('advice follows actual keyed graph, including a redraw of the same key',async()=>{
@@ -603,7 +608,10 @@ test('complete pitch list includes both signs, one-off large errors, and mild re
  a.match(text,/下行：D 弦上的 G，偏低最多 23¢/);
  a.match(text,/下行：D 弦上的 E，偏高最多 35¢/);
  a.doesNotMatch(text,/下行：D 弦上的 F/);
- a.match(r.drills[0],/先用調音器.*C 空弦/);a.ok(r.drills.length<=3);
+ a.match(r.drills[0],/先用調音器.*C 空弦/);a.ok(r.drills.length>3);
+ a.ok(r.drills.filter(line=>line.startsWith('上行：')).length>=2);
+ a.ok(r.drills.filter(line=>line.startsWith('下行：')).length>=2);
+ a.match(r.drills.join(' '),/這次有高也有低，先不要往單一方向調整/);
 });
 
 test('the practice panel labels automatically generated advice as experimental before the result',()=>{
@@ -769,10 +777,10 @@ test('position advice prioritizes corroborating group offsets, independent of a 
  const label=/^下行：.*對準這組的第一音 G/;
  const original=f.practiceAdviceReport({...opts,rounds:mapped(rows)});
  a.match(original.drills[0],label);
- a.equal(original.drills.length,3);
+ a.equal(original.drills.filter(line=>line.includes('第一音')).length,4);
  a.match(original.drills[1],/^上行：.*對準這組的第一音 A/);
  a.match(original.drills[2],/^下行：.*對準這組的第一音 C/);
- a.doesNotMatch(original.drills.join(' '),/第一音 E/);
+ a.match(original.drills.join(' '),/第一音 E/);
  a.ok(original.issues.some(line=>/^上行：.*偏高最多 46¢/.test(line)),'contradictory measured lap stays visible');
  a.deepEqual(f.practiceAdviceReport({...opts,rounds:mapped([...rows].reverse())}).drills,original.drills);
  const weak=f.practiceAdviceReport({...opts,rounds:mapped(rows.slice(0,1))});
@@ -786,7 +794,7 @@ test('position advice prioritizes corroborating group offsets, independent of a 
  a.match(f.advise(),/上行：D 弦同一把位.*整組一起偏低/);
  a.match(f.advise(),/偏高最多 46¢/);
  a.match(f.advise(),/對準這組的第一音 C/);
- a.doesNotMatch(f.advise(),/對準這組的第一音 E/);
+ a.match(f.advise(),/對準這組的第一音 E/);
  a.equal(f.network,0);
 });
 
@@ -801,10 +809,10 @@ test('corroborating group severity is comparable across key and direction; ties 
   return f.practiceAdviceReport({...p,rounds:rows.map((values,id)=>({id:id+1,values})),reference:443,detector:'Existing'});
  };
  const sorted=report([-18,-26,-33,-23]);
- a.deepEqual(Array.from(sorted.drills,line=>line.match(/第一音 ([^ ]+)/)?.[1]),['G','E','C']);
+ a.deepEqual(Array.from(sorted.drills,line=>line.match(/第一音 ([^ ]+)/)?.[1]),['G','E','C','A']);
  a.ok(sorted.issues.some(line=>line.includes('偏高最多 48¢')));
  const tie=report([-27,-27,-27,-27],false);
- a.deepEqual(Array.from(tie.drills,line=>line.match(/第一音 ([^ ]+)/)?.[1]),['A','E','G']);
+ a.deepEqual(Array.from(tie.drills,line=>line.match(/第一音 ([^ ]+)/)?.[1]),['A','E','G','C']);
  const none=report([null,null,null,null],false);
  a.equal(none.drills.length,0);
  a.doesNotMatch(none.issues.join(' '),/整組/);
@@ -1054,4 +1062,13 @@ test('visible bow advice names only accepted neighbors from the matching lap',()
  f.view.update('idle','',null,at,442,packet([{id:3,values:valid}]));
  a.match(f.advise(),/再拉這兩音/);
  a.doesNotMatch(f.advise(),/接回已對上的/);
+});
+
+test('all bracketed gaps are identified without calling a not-yet-matched prefix or tail a mistake',()=>{
+ const f=setup({}), p=f.startPlan;
+ const values=p.slots.map((_,i)=>i===1||i===8?0:null);
+ const report=f.practiceAdviceReport({...p,rounds:[{id:1,values},{id:2,values}]});
+ const gaps=report.issues.filter(s=>s.includes('不等於沒有拉或拉錯'));
+ a.deepEqual(Array.from(gaps,s=>Number(s.match(/第 (\d+) 個譜位/)[1])),[3,4,5,6,7,8]);
+ a.ok(gaps.every(s=>s.includes('有 2 輪未對上')));
 });

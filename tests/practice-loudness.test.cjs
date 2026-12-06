@@ -67,6 +67,7 @@ test('one lap reports only a measured short interruption, rough join, or local d
     const trace=tracked({kind}),e=trace.connection;
     assert.equal(e?.kind,expected);
     assert.deepEqual([e.from,e.to,e.lap],[2,3,1]);
+    assert.deepEqual(trace.connections,[e]);
     const advice=loud.suggestion(trace,'上行','D','E');
     assert.match(advice.observation,copy);
     assert.match(advice.action,/如果這裡本來要拉得連貫.*原本的弓法慢拉 D → E 兩次/);
@@ -244,7 +245,7 @@ test('actual coach button renders current take loudness and resets from next tak
   assert.ok(chart());
   assert.match(chart().textContent,/本回收音中位數/);
   assert.ok(chart().find(n=>n.attributes.class==='trend-line')?.attributes.d.includes('L'));
-  assert.match(view.element.textContent,/上行：D → E.*接近安靜/);
+  assert.match(view.element.textContent,/上行：D3 → E3.*接近安靜/);
   assert.match(view.element.textContent,/Aldo Parisot：如何練習平順換弓/);
   const first=chart();
   await play(2,false);
@@ -254,7 +255,7 @@ test('actual coach button renders current take loudness and resets from next tak
   view.snapshotVisiblePlan=()=>({source:'confirmed/visible plan',revision:'confirmed',
     slots:target.map((note,i)=>({...note,direction:i<=2?'up':'down',plan:{string:i===0||i===4?'G':'D',reviewed:true,finger:i===0||i===4?4:1}}))});
   await play(1,true);
-  assert.match(view.element.textContent,/G 弦上的 D → D 弦上的 E.*接近安靜/);
+  assert.match(view.element.textContent,/G 弦上的 D3 → D 弦上的 E3.*接近安靜/);
   assert.match(view.element.textContent,/G、D 兩條空弦.*弓只轉到能乾淨碰到下一弦/);
   assert.match(view.element.textContent,/Ailbhe McDonagh：兩音連弓換弦/);
   assert.doesNotMatch(view.element.textContent,/Aldo Parisot：如何練習平順換弓/);
@@ -326,4 +327,16 @@ test('a measured join only names surrounding score notes from one accepted round
     assert.match(v.check,/再拉這兩音/);
   }
   assert.equal(loud.suggestion({...trace,metronome:true},'上行','D3','E3',plan([valid])),null);
+});
+
+test('one capture keeps separate qualified joins instead of only the highest-ranked join',()=>{
+  const take=loud.capture(1000);
+  const window1=t=>t>=594&&t<702, window2=t=>t>=1377&&t<1485;
+  for(let t=0;t<=2200;t+=27)
+    observe(take,1000+t,window1(t)?0:.07,{rough:window2(t)?.8:.01});
+  for(let t=0;t<=2200;t+=16)
+    take.observePitch(1000+t,window1(t)||window2(t)?null:t<702?2:t<1485?3:4,1);
+  const trace=take.snapshot(.003,()=>true,null,()=>true);
+  assert.deepEqual(trace.connections.map(({from,to,kind})=>[from,to,kind]),[[2,3,'break'],[3,4,'rough']]);
+  assert.equal(trace.connection.kind,'break');
 });

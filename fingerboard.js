@@ -1307,10 +1307,10 @@
     const {kind,observation,action,check}=raw;
     const bounded=(x,max)=>typeof x==='string'&&x.trim().length>0&&x.length<=max&&!/[\x00-\x1f\x7f]/.test(x);
     if(Array.isArray(raw.issues)&&Array.isArray(raw.drills)&&(!encoded||[3,4].includes(raw.v))){
-      if(!raw.issues.length||raw.issues.length>256||raw.drills.length>3||
-         raw.issues.some(x=>!bounded(x,240))||raw.drills.some(x=>!bounded(x,350)))return;
+      if(!raw.issues.length||raw.issues.length>256||raw.drills.length>256||raw.drills.reduce((total,x)=>total+(typeof x==='string'?x.length:0),0)>40000||
+         raw.issues.some(x=>!bounded(x,240))||raw.drills.some(x=>!bounded(x,600)))return;
       const result={issues:[...raw.issues],drills:[...raw.drills]};
-      const ids=['connected','crossing','bowCrossing','approach','spacing','shift','shiftFrames','shiftHear','openTuning','openReference'];
+      const ids=['connected','crossing','bowCrossing','approach','spacing','shift','shiftFrames','shiftHear','openTuning','openReference','bowJoin'];
       if((!encoded||raw.v===4)&&Array.isArray(raw.drillSources)&&raw.drillSources.length===raw.drills.length&&
          raw.drillSources.every(group=>Array.isArray(group)&&group.length<=ids.length&&group.every(id=>ids.includes(id)))){
         result.drillSources=raw.drillSources.map(g=>[...new Set(g)]);

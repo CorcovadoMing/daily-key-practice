@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#f7f6f2">
-  <meta name="site-version" content="20261206-182-experimental">
+  <meta name="site-version" content="20261206-183-experimental">
   <meta name="description" content="大提琴每日 24 調練習：12 個大調與 12 個古典旋律小調，上行升六、七級，下行恢復自然小調，支援課堂同步。">
   <title>弓弦的每日音階練習｜大提琴 24 調音階練習</title>
   <script>
@@ -1837,7 +1837,7 @@
         </div>
     </details>
   </main>
-  <footer class="container"><small class="local-audio-note">聲音與音準分析只在本機處理，不會上傳。</small><a class="footer-feedback" href="https://docs.google.com/forms/d/e/1FAIpQLSf2u4NBtitR1g2aFGlrPtaUv4qovDPYnUWk9lPy1XW8KdGshg/viewform" referrerpolicy="no-referrer">匿名意見回饋（不需登入）</a><span class="site-version" aria-label="網站版本">20261206-182-experimental · <a href="../" aria-label="返回正式版 Stable" style="color:inherit;text-decoration:underline;text-underline-offset:3px">Stable</a></span></footer>
+  <footer class="container"><small class="local-audio-note">聲音與音準分析只在本機處理，不會上傳。</small><a class="footer-feedback" href="https://docs.google.com/forms/d/e/1FAIpQLSf2u4NBtitR1g2aFGlrPtaUv4qovDPYnUWk9lPy1XW8KdGshg/viewform" referrerpolicy="no-referrer">匿名意見回饋（不需登入）</a><span class="site-version" aria-label="網站版本">20261206-183-experimental · <a href="../" aria-label="返回正式版 Stable" style="color:inherit;text-decoration:underline;text-underline-offset:3px">Stable</a></span></footer>
   <nav id="floating-practice-nav" class="practice-float" aria-label="練習清單快速跳轉" hidden>
     <span class="practice-float-title">練習清單</span>
     <div class="practice-float-list" id="floating-practice-list"></div>
@@ -1936,6 +1936,7 @@
         if(preview&&liveReference===null&&points.length>=4)liveReference=quantile(points.slice(0,4).map(p=>p.db).sort((a,b)=>a-b),.5);
         const reference=preview?liveReference:points.length?quantile(points.map(p=>p.db).sort((a,b)=>a-b),.5):null;
         let connection=null;
+        const connections=new Map();
         if(!preview&&!processing&&!clipped&&!metronome&&!capped&&typeof acceptedSpan==='function'){
           // Use raw scalar mic windows across the join even when the pitch
           // detector abstains. Matched neighboring anchors are still required.
@@ -2024,11 +2025,16 @@
               const rank={dip:1,rough:2,break:3}[kind];
               if(!evidence||rank>evidence.rank)evidence={kind,rank};
             }
-            if(evidence&&(!connection||evidence.rank>connection.rank))connection={from:from.slot,to:to.slot,lap:to.lap,...evidence};
+            if(evidence){
+              const item={from:from.slot,to:to.slot,lap:to.lap,...evidence};
+              const key=[item.lap,item.from,item.to,item.kind].join(':');
+              if(!connections.has(key))connections.set(key,item);
+              if(!connection||item.rank>connection.rank)connection=item;
+            }
           }
         }
         return {points:reference===null?[]:points.map(({db,...p})=>({...p,db:Math.round((db-reference)*10)/10})),
-          connection,clipped,metronome,processing,capped};
+          connection,connections:[...connections.values()],clipped,metronome,processing,capped};
       }
     };
   }
@@ -3574,7 +3580,7 @@ function packFullTrace(trace, {countPrompt, budget=3000, encoder, unbounded=fals
       return {...result,action:prefix+result.action,slur:result.slur?prefix+result.slur:undefined,sources:[...new Set(['openReference',...(result.sources||[])])]};
     }
     const read=item=>referenceDrill(item,renderCandidate(item));
-    if(collect)return [...choices.map(item=>({...read(item),type:item.type,slot:item.i,minRounds:item.n===1?1:2,...(item.type==='open-check'?{biasSign:item.sign}:{})})),...intervalContext];
+    if(collect)return [...choices.map(item=>({...read(item),type:item.type,slot:item.i,run:item.run,minRounds:item.n===1?1:2,...(item.type==='open-check'?{biasSign:item.sign}:{})})),...intervalContext];
     if(!choices.length)return missing('目前沒有足夠資料確認反覆的音準偏差。先照原譜慢練，再觀察。');
     return read(choices[0]);
     function renderCandidate(selected){
@@ -3895,6 +3901,22 @@ function packFullTrace(trace, {countPrompt, budget=3000, encoder, unbounded=fals
     const timing=measuredTrendIssues(packet);
     const measured=pitchAudit(packet);
     const observed=[...pitch,...timing];
+    const missingSlots=new Map();
+    if(!packet?.restored&&Array.isArray(packet?.slots))for(const round of packet.rounds||[]){
+      const values=round.values||[], present=values.flatMap((v,i)=>Number.isFinite(v)&&withinCents(v)?[i]:[]);
+      if(present.length<2)continue;
+      // A prefix or tail may simply be unattempted. Report only bracketed positions.
+      for(let i=present[0]+1;i<present.at(-1);i++){
+        if(values[i]!==null||!packet.slots[i]?.name)continue;
+        if(!missingSlots.has(i))missingSlots.set(i,0);
+        missingSlots.set(i,missingSlots.get(i)+1);
+      }
+    }
+    const gaps=[...missingSlots].sort(([i],[j])=>i-j).map(([i,count])=>{
+      const note=packet.slots[i],direction=note.direction==='down'?'下行':'上行';
+      const name=note.name+(Number.isInteger(note.octave)?note.octave:Number.isInteger(note.midi)?Math.floor(note.midi/12)-1:'');
+      return direction+'：第 '+(i+1)+' 個譜位 '+name+' 有 '+count+' 輪未對上；不等於沒有拉或拉錯。';
+    });
     if(!observed.length){
       // An isolated pitch is enough to suggest a retest, not a diagnosis.
       // Keep this distinct from a repeated bias or an inferred hand motion.
@@ -3913,22 +3935,35 @@ function packFullTrace(trace, {countPrompt, budget=3000, encoder, unbounded=fals
         }
       }
       const fallback=single();
-      return {issues:measured.length?[...measured,...(fallback.action?[fallback.observation]:[])]:[fallback.observation],drills:fallback.action?[(adviceDirection(fallback.observation)?adviceDirection(fallback.observation)+'：':'')+fallback.action]:[],drillSources:fallback.action?[fallback.sources||[]]:[]};
+      return {issues:measured.length||gaps.length?[...measured,...gaps,...(fallback.action?[fallback.observation]:[])]:[fallback.observation],drills:fallback.action?[(adviceDirection(fallback.observation)?adviceDirection(fallback.observation)+'：':'')+fallback.action]:[],drillSources:fallback.action?[fallback.sources||[]]:[]};
     }
     const opens=pitch.filter(x=>x.type==='open-check'),openSlots=new Set(opens.map(x=>x.slot));
     const strings=[...new Set(opens.map(x=>packet.slots[x.slot].plan.string))];
     // Independent, repeated direction groups may contradict each other even
     // on the same open string. Neither adjoining transition selects a tuning direction.
     const conflicting=strings.length===1&&new Set(opens.filter(x=>x.minRounds===2).map(x=>x.biasSign)).size>1;
+    const additional=[];
+    const coveredDrills=new Set(pitch.flatMap(item=>item.run||[item.slot]));
+    for(const [i,note] of packet.slots.entries()){
+      if(coveredDrills.has(i)||!note?.name)continue;
+      const readings=packet.rounds.map(r=>r.values?.[i]).filter(v=>Number.isFinite(v)&&withinCents(v));
+      if(!readings.some(v=>Math.abs(v)>=16))continue;
+      const where=(note.direction==='down'?'下行':'上行')+'：';
+      const name=note.name+(Number.isInteger(note.octave)?note.octave:Number.isInteger(note.midi)?Math.floor(note.midi/12)-1:'');
+      const opposed=readings.some(v=>v>=16)&&readings.some(v=>v<=-16);
+      additional.push(where+'慢拉 '+name+' 一個長音，停一下再拉；'+(opposed?'這次有高也有低，先不要往單一方向調整。':'聽音是否穩定，再看音準點是否更靠近零線。'));
+    }
     const issues=[...new Set([...pitch.map(x=>conflicting&&x.type==='open-check'?x.tunerReading:x.observation),
-      ...timing.map(x=>bowAdvicePrefix+x.observation),...measured])];
-    const drills=[],drillSources=[];
+      ...timing.map(x=>bowAdvicePrefix+x.observation),...measured,...gaps])];
+    const drills=[],drillSources=[],drillKeys=new Set();
     const add=(text,sources=[],evidence=[],bow=false)=>{
       const directions=new Set(evidence.map(x=>adviceDirection(x.observation)));
       const direction=directions.size===1?[...directions][0]:'';
       const shared=directions.has('上行')&&directions.has('下行');
       const label=direction?direction+'：':shared&&!bow?'上行：上、下行皆適用。':'';
-      drills.push((bow?bowAdvicePrefix:'')+label+text);drillSources.push(sources);
+      const line=(bow?bowAdvicePrefix:'')+label+text;
+      if(drillKeys.has(line))return;
+      drillKeys.add(line);drills.push(line);drillSources.push(sources);
     };
     let metric,slur;
     const pin=(type,slots,minRounds)=>{metric??={type,slots,minRounds};};
@@ -3942,16 +3977,11 @@ function packFullTrace(trace, {countPrompt, budget=3000, encoder, unbounded=fals
     }
     const position=pitch.filter(x=>x.type.startsWith('position-'));
     for(const item of position){
-      if(drills.length>=3)break;
       if(item.slur&&!slur)slur={index:drills.length,text:item.slur,direction:adviceDirection(item.observation)};
       add(item.action,item.sources,[item]);
     }
-    const bow=timing.filter(x=>!openSlots.has(x.slot));
-    if(bow.length&&drills.length<3){
-      const first=bow[0];
+    for(const first of timing){
       pin(first.type.slice(4),[first.slot],1);
-      const similar=bow.filter(x=>x.type===first.type&&x.slot!==first.slot);
-      const labels=[...new Set(similar.map(x=>x.label))].filter(label=>label!==first.label);
       const what={
         'bow-front':'弓毛先放穩再起音；對照走勢，聽起音和後面的音高有沒有更一致。',
         'bow-tail':'弓到後半仍維持速度，不用刻意加重；對照走勢，聽尾音有沒有更接近音頭。',
@@ -3960,31 +3990,27 @@ function packFullTrace(trace, {countPrompt, budget=3000, encoder, unbounded=fals
       const previous=packet.slots[first.slot-1],current=packet.slots[first.slot];
       const saved=packet.rounds.filter(r=>r.id===first.lap);
       const seen=saved.length===1?saved[0].values:null;
-      const pair= !labels.length&&!packet.restored&&first.type==='bow-front'&&previous?.name&&current?.name&&
+      const pair= !packet.restored&&first.type==='bow-front'&&previous?.name&&current?.name&&
         previous.direction===current.direction&&previous.midi!==current.midi&&
         Number.isFinite(seen?.[first.slot-1])&&withinCents(seen[first.slot-1]);
       const scoreName=note=>note.name+(Number.isInteger(note.octave)?note.octave:'');
       const bridge=pair?'接著只練 '+scoreName(previous)+' → '+scoreName(current)+'，沿用原弓法慢拉兩次；聽第二音起音是否更接近後段，不用刻意加重。':'';
-      add('拿「'+first.label+'」做一弓長音練習：'+what+bridge+
-        (!bridge&&labels.length?'同樣練法也可用在「'+labels.slice(0,2).join('」、「')+'」。':''),[],
-        [],true);
+      add('拿「'+first.label+'」做一弓長音練習：'+what+bridge,[],[],true);
     }
     const active=pitch.filter(x=>x.type!=='open-check'&&!openSlots.has(x.slot)&&
       ((x.type==='note')||!openSlots.has(x.slot-1)));
     const types=[['crossing'],['fingers','relocation','shift','extension','landing'],['note']];
     for(const group of types){
-      if(drills.length===3)break;
-      const eligible=active.filter(x=>group.includes(x.type));
-      if(eligible.length&&(!group.includes('note')||!drills.length)){
-        const main=eligible[0];
+      for(const main of active.filter(x=>group.includes(x.type))){
         if(main.type==='fingers')pin('interval',[main.slot-1,main.slot],main.minRounds);
         else pin('pitch',[main.slot],main.minRounds);
-        if(main.slur)slur={index:drills.length,text:main.slur,direction:adviceDirection(main.observation)};
+        if(main.slur&&!slur)slur={index:drills.length,text:main.slur,direction:adviceDirection(main.observation)};
         // A group shares display capacity, not a diagnosis or a prescription.
         // Anchor the concrete drill to the one transition it actually describes.
         add(main.action,main.sources,[main],main.type==='crossing');
       }
     }
+    for(const line of additional){if(!drillKeys.has(line)){drillKeys.add(line);drills.push(line);drillSources.push([]);}}
     return {issues,drills,drillSources,metric,slur};
   }
 
@@ -5141,7 +5167,7 @@ function packFullTrace(trace, {countPrompt, budget=3000, encoder, unbounded=fals
         const cleared=historyApi.clear(storage,historyKey,target.length,{includeDraft:true});
         if(!cleared.ok){historyStatus.textContent='有部分音準紀錄未能清空，請再試一次。';return;}
         const comparisonCleared=globalThis.CelloPracticeProgress?.create(storage)?.clear?.(progressScope);
-        newestDraft=draftId=ownerToken=null;cumulative=null;localComparison=undefined;loudnessAdvice=null;
+        newestDraft=draftId=ownerToken=null;cumulative=null;localComparison=undefined;loudnessAdvice=[];
         closeClear();historyStatus.textContent=comparisonCleared?.ok===false?'已清空音準圖，但比較資料無法清除。':'已清空這個調的'+name+'音準紀錄。';
         view.update('idle');updateHistoryActions();button.focus?.();
       });
@@ -5160,7 +5186,7 @@ function packFullTrace(trace, {countPrompt, budget=3000, encoder, unbounded=fals
     const experimental=coachAPI?.enabled(globalThis);
     const coachVisible=experimental&&['localhost','127.0.0.1','[::1]'].includes(globalThis.location?.hostname)&&new URLSearchParams(globalThis.location?.search||'').get('aiCoach')==='1';
     const localCoach=experimental&&!coachVisible?document.createElement('section'):null;
-    let localAttempt=null, localComparison, comparisonRead=false, loudnessAdvice=null, localSlur=false;
+    let localAttempt=null, localComparison, comparisonRead=false, loudnessAdvice=[], localSlur=false;
     function adviceCaution(){
       const note=document.createElement('p');note.className='practice-advice-caution';
       const title=document.createElement('strong');title.textContent='實驗功能・僅供參考';
@@ -5168,6 +5194,16 @@ function packFullTrace(trace, {countPrompt, budget=3000, encoder, unbounded=fals
       copy.textContent='這些建議由測量到的音準和收音走勢整理，可能有誤。';
       note.append(title,copy);
       return note;
+    }
+    const recordedDrills=()=>loudnessAdvice.map(item=>{
+      const direction=adviceDirection(item.observation);
+      return {text:bowAdvicePrefix+(direction?direction+'：':'')+item.action+item.check,sources:[item.source||'bowJoin']};
+    });
+    function withRecordedAdvice(report){
+      const recorded=recordedDrills();
+      return {...report,issues:[...new Set([...report.issues,...loudnessAdvice.map(item=>bowAdvicePrefix+item.observation)])],
+        drills:[...report.drills,...recorded.map(item=>item.text)],
+        drillSources:[...report.drills.map((_,i)=>report.drillSources?.[i]||[]),...recorded.map(item=>item.sources)]};
     }
     if(localCoach){
       localCoach.className='scale-practice-coach scale-practice-local-coach';
@@ -5254,7 +5290,7 @@ function packFullTrace(trace, {countPrompt, budget=3000, encoder, unbounded=fals
         const detailsOpen=restoreSlurFocus&&Boolean(detailsHost.querySelector?.('.practice-pitch-details')?.open);
         body.textContent='';
         if(localAttempt?.restored)body.append(make('p','scale-practice-coach-context',localAttempt.interruptedDraft?'依本次中斷前保留的音準整理（未完成本輪評分）':saved?'上次保留的建議':'依上次保留的音準圖整理'));
-        const issues=(loudnessAdvice?[...report.issues,bowAdvicePrefix+loudnessAdvice.observation]:report.issues)
+        const issues=[...new Set([...report.issues,...loudnessAdvice.map(item=>bowAdvicePrefix+item.observation)])]
           .filter(text=>typeof text==='string'&&text.trim());
         // A qualified recording adds a separate bow drill; it must not
         // remove the last pitch drill or its selected two-note alternative.
@@ -5266,11 +5302,7 @@ function packFullTrace(trace, {countPrompt, budget=3000, encoder, unbounded=fals
           action.text=bowAdvicePrefix+(alternative.direction?alternative.direction+'：':'')+alternative.text;
           action.sources=['slur',...action.sources.filter(id=>id!=='connected'&&id!=='approach')];
         }
-        if(loudnessAdvice){
-          const direction=adviceDirection(loudnessAdvice.observation);
-          actions.push({text:bowAdvicePrefix+(direction?direction+'：':'')+loudnessAdvice.action+loudnessAdvice.check,
-            sources:[loudnessAdvice.source||'bowJoin']});
-        }
+        actions.push(...recordedDrills());
         const groups=new Map(advicePhases.map(phase=>[phase,{observations:[],drills:[]}]));
         const activeDirections=advicePhases.slice(0,2).filter(phase=>issues.some(line=>advicePhase(line)===phase));
         const fallbackDirection=activeDirections[0]||'';
@@ -5366,7 +5398,7 @@ function packFullTrace(trace, {countPrompt, budget=3000, encoder, unbounded=fals
       };
       coachPanel=mk('section','scale-practice-coach');
       coachPanel.hidden=true;
-      coachPanel.setAttribute('aria-label',name+'練習建議');
+      coachPanel.setAttribute('aria-label',name+'AI 摘要（本機開發選項）');
       coachAction=mk('button','scale-practice-coach-action','練習建議');
       coachAction.type='button';
       coachStatus=mk('p','scale-practice-coach-status');
@@ -5551,16 +5583,22 @@ function packFullTrace(trace, {countPrompt, budget=3000, encoder, unbounded=fals
         if (result && !result.pairs.length) result = null;
         message ||= '顯示上次保留的音準圖。';
       }
-      if(next==='pending')loudnessAdvice=null;
-      if(next==='idle'&&display?.final&&display.loudness){
-        const pair=display.loudness.connection,plan=display.planDiagnostics,loudness=globalThis.CelloPracticeLoudness;
+      if(next==='pending')loudnessAdvice=[];
+      if(next==='idle'){
+        const trace=display?.final?display.loudness:null,plan=display?.planDiagnostics,loudness=globalThis.CelloPracticeLoudness;
+        const matches=trace?.connections?.length?trace.connections:trace?.connection?[trace.connection]:[];
         const label=slot=>{
-          const string=loudness?.reviewedStringAt(plan,slot);
-          return (string?string+' 弦上的 ':'')+target[slot].name;
+          const string=loudness?.reviewedStringAt(plan,slot),note=target[slot];
+          return (string?string+' 弦上的 ':'')+note.name+note.octave;
         };
-        const direction=pair&&pair.to>(target.length-1)/2?'下行':'上行';
-        loudnessAdvice=pair&&target[pair.from]&&target[pair.to]?
-          loudness?.suggestion(display.loudness,direction,label(pair.from),label(pair.to),plan):null;
+        const unique=new Map();
+        for(const pair of matches){
+          const from=target[pair.from],to=target[pair.to],last=(target.length-1)/2;
+          if(!from||!to||pair.to!==pair.from+1||from.midi===to.midi||(pair.from>last)!==(pair.to>last))continue;
+          const item=loudness?.suggestion({...trace,connection:pair},pair.to>last?'下行':'上行',label(pair.from),label(pair.to),plan);
+          if(item&&!unique.has(item.observation))unique.set(item.observation,item);
+        }
+        loudnessAdvice=[...unique.values()];
       }
       const mode = modeValue(display?.mode);
       const laps = display?.laps || 0;
@@ -5584,9 +5622,13 @@ function packFullTrace(trace, {countPrompt, budget=3000, encoder, unbounded=fals
       }
       let text;
       if (result) {
-        const missing = result.missing.slice(0, 4).map(i => label(target[i], i)).join('、');
+        const matched=result.pairs.map(p=>p.expected), first=Math.min(...matched), last=Math.max(...matched);
+        const gaps=next==='idle'?result.missing.filter(i=>i>first&&i<last):[];
+        const missing = result.missing.slice(0,4).map(i=>label(target[i],i)).join('、');
         text = result.complete ? name + '通過！' : result.pairs.length
-          ? '尚未完成；未依序辨識：' + missing + (result.missing.length > 4 ? ' 等。' : '。')
+          ? next==='idle'
+            ? '尚未完成。'+(gaps.length?'已對上譜段中未辨識：'+gaps.map(i=>label(target[i],i)).join('、')+'。':'')
+            : '尚未完成；未依序辨識：'+missing+(result.missing.length>4?' 等。':'。')
           : '未依序對上譜音。可以放慢並把開頭的音拉清楚。';
         text += ' 對上 ' + result.pairs.length + '／' + target.length + ' 音。';
         if (result.extra) text += ' 略過 ' + result.extra + ' 個額外音。';
@@ -5626,7 +5668,7 @@ function packFullTrace(trace, {countPrompt, budget=3000, encoder, unbounded=fals
             const draft={id:draftId,values,history:onlySharedTonic?display.beforeLastHistory:display.history,
               attemptHistory:attempts,pending:next==='idle',mode,laps,passed:display.passed||0,progress:display.progress||0,
               coach:display.coachResult||display.coachSource,trend:next==='idle'?display.trend:undefined,
-              advice:next==='idle'&&display.planDiagnostics?practiceAdviceReport(display.planDiagnostics):onlySharedTonic?display.lastAdvice:undefined};
+              advice:next==='idle'&&display.planDiagnostics?withRecordedAdvice(practiceAdviceReport(display.planDiagnostics)):onlySharedTonic?display.lastAdvice:undefined};
             const options=ownerToken===draftId&&draftDurable?{ifCurrent:true}:{expectedId:expectedAttemptOwner};
             const wrote=historyApi.saveKeyDraft(storage,historyKey,draft,options);
             staleAttempt=wrote.reason==='stale-draft';
@@ -5758,7 +5800,7 @@ function packFullTrace(trace, {countPrompt, budget=3000, encoder, unbounded=fals
 });
 // SCALE_PRACTICE_END
   </script>
-  <script src="fingerboard.js?v=20261203-165-note-score-tab"></script>
+  <script src="fingerboard.js?v=20261206-183-full-advice"></script>
   <script>
     'use strict';
     // All twelve pitch classes are represented once in each mode.
