@@ -38,7 +38,7 @@ test('preserve pre-existing mode and do not overwrite someone else’s later mod
  assert.deepEqual(d.events,['playback','transient']);
 });
 function fixture(device) {
- const s=clickAudioSession(device), open=[]; let resolve,reject;
+ const s=clickAudioSession(device), open=[]; let resolve,reject,read;
  const track={stop(){open.push('track-stop');this.readyState='ended';},readyState:'live'};
  const analyser={disconnect(){}};const source={connect(){},disconnect(){}};
  class Context {
@@ -48,10 +48,10 @@ function fixture(device) {
   createMediaStreamSource(){return source;}
   createAnalyser(){return analyser;}
  }
- const env={AudioContext:Context,isSecureContext:true,clearTimeout(){},clearInterval(){},setInterval(){},
+ const env={AudioContext:Context,isSecureContext:true,clearTimeout(){},clearInterval(){},setInterval(fn){read=fn;},
   navigator:{mediaDevices:{getUserMedia(){open.push(device.audioSession.type);return new Promise((a,b)=>{resolve=a;reject=b;});}}}};
  const mic=micCapture(env,()=>null,.0002,undefined,null,undefined,s.input);
- return {s,mic,track,open,allow:()=>resolve({getTracks:()=>[track],getAudioTracks:()=>[track]}),
+ return {s,mic,track,open,read:()=>read(),allow:()=>resolve({getTracks:()=>[track],getAudioTracks:()=>[track]}),
   deny:()=>reject(Object.assign(new Error('blocked'),{name:'NotAllowedError'}))};
 }
 const tick=()=>new Promise(r=>setImmediate(r));
@@ -99,4 +99,22 @@ test('explicit input is shared with both tools; a mismatched route ends before a
  assert.deepEqual(events,['analysis','ready','ready']);
  choice='';mic.subscribe(sub);await tick();assert.equal(requests[2].audio.deviceId,undefined);
  assert.equal(active.at(-1).label,'Test input');
+});
+
+
+test('ended readyState without an event stops both consumers before reading frames',async()=>{
+ const d=phone(),f=fixture(d),events=[];
+ f.s.click(true);
+ for(const label of ['tuner','practice'])f.mic.subscribe({
+  ready(){events.push(label+' ready')},
+  frame(){events.push(label+' frame')},
+  error(message){assert.match(message,/麥克風已中斷/);events.push(label+' error');}
+ });
+ f.allow();await tick();
+ const queued=f.track.onended;
+ f.track.readyState='ended';f.read();queued();f.read();
+ assert.deepEqual(events,['tuner ready','practice ready','tuner error','practice error']);
+ assert.equal(d.audioSession.type,'playback');
+ assert.equal(f.track.onended,null);
+ assert.deepEqual(f.open,['auto','track-stop']);
 });
