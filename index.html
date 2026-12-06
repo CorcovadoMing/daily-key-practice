@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#f7f6f2">
-  <meta name="site-version" content="20261206-186-experimental">
+  <meta name="site-version" content="20261206-187-experimental">
   <meta name="description" content="大提琴每日 24 調練習：12 個大調與 12 個古典旋律小調，上行升六、七級，下行恢復自然小調，支援課堂同步。">
   <title>弓弦的每日音階練習｜大提琴 24 調音階練習</title>
   <script>
@@ -381,7 +381,7 @@
     .history-panel-heading.classroom{color:#536d9b}
     .history-panel-heading .key-dot{width:10px;height:10px}
     .history-panel-heading.classroom .key-dot{background:#9fb7df}
-    .history-list{display:grid;gap:8px}
+    .history-list{display:grid;gap:8px;container:practice-history / inline-size}
     .history-choice-dialog{width:min(430px,calc(100% - 28px));max-width:100%;padding:23px;border:1px solid #d9e4d9;border-radius:19px;background:#fafaf9;box-shadow:0 20px 75px rgba(25,35,27,.2);color:var(--ink)}
     .history-choice-dialog::backdrop{background:rgba(20,36,26,.48)}
     .history-choice-dialog h3{font-size:17px;margin:0 0 10px;letter-spacing:-.02em}
@@ -405,6 +405,11 @@
     .history-date-sub{display:flex;align-items:center;flex-wrap:wrap;gap:2px 7px;margin-top:2px;color:var(--muted);font-size:.6875rem;font-weight:550;font-variant-numeric:tabular-nums}
     .history-count{padding:1px 5px;border-radius:5px;background:var(--soft);color:var(--ink);white-space:nowrap}
     .history-actions{grid-area:actions;display:flex;align-items:center;gap:2px}
+    /* Keep the date/count readable when enlarged controls need their own line. */
+    @container practice-history (max-width:9rem){
+      .history-row{grid-template-columns:minmax(0,1fr);grid-template-areas:"meta" "actions" "keys";row-gap:6px}
+      .history-actions{flex-wrap:wrap}
+    }
     .history-replay,.ui-trash-button,.ui-close-button{display:inline-grid;place-items:center;padding:0;border-radius:8px;color:var(--ink);white-space:nowrap}
     .history-actions .history-replay{border:1px solid var(--line);font-size:.75rem;font-weight:750}
     .ui-trash-button,.ui-close-button{background:none;border:0;box-shadow:none;min-inline-size:44px;min-block-size:44px;position:relative;flex:none}
@@ -1838,7 +1843,7 @@
         </div>
     </details>
   </main>
-  <footer class="container"><small class="local-audio-note">聲音與音準分析只在本機處理，不會上傳。</small><a class="footer-feedback" href="https://docs.google.com/forms/d/e/1FAIpQLSf2u4NBtitR1g2aFGlrPtaUv4qovDPYnUWk9lPy1XW8KdGshg/viewform" referrerpolicy="no-referrer">匿名意見回饋（不需登入）</a><span class="site-version" aria-label="網站版本">20261206-186-experimental · <a href="../" aria-label="返回正式版 Stable" style="color:inherit;text-decoration:underline;text-underline-offset:3px">Stable</a></span></footer>
+  <footer class="container"><small class="local-audio-note">聲音與音準分析只在本機處理，不會上傳。</small><a class="footer-feedback" href="https://docs.google.com/forms/d/e/1FAIpQLSf2u4NBtitR1g2aFGlrPtaUv4qovDPYnUWk9lPy1XW8KdGshg/viewform" referrerpolicy="no-referrer">匿名意見回饋（不需登入）</a><span class="site-version" aria-label="網站版本">20261206-187-experimental · <a href="../" aria-label="返回正式版 Stable" style="color:inherit;text-decoration:underline;text-underline-offset:3px">Stable</a></span></footer>
   <nav id="floating-practice-nav" class="practice-float" aria-label="練習清單快速跳轉" hidden>
     <span class="practice-float-title">練習清單</span>
     <div class="practice-float-list" id="floating-practice-list"></div>

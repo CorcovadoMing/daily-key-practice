@@ -165,3 +165,11 @@ test('a random-only warning keeps the same layout space in sequence mode without
  assert.match(html,/warning\.hidden=!warning\.textContent;/);
  assert.doesNotMatch(html,/warning\.hidden=.*launchMode/);
 });
+
+test('enlarged history cards give metadata and actions their own full-width rows only when narrow',()=>{
+  assert.match(html,/\.history-list\{[^}]*container:practice-history \/ inline-size/);
+  const responsive=html.slice(html.indexOf('@container practice-history (max-width:9rem)'),html.indexOf('.history-replay,.ui-trash-button'));
+  assert.match(responsive,/grid-template-columns:minmax\(0,1fr\);grid-template-areas:"meta" "actions" "keys"/);
+  assert.match(responsive,/history-actions\{flex-wrap:wrap\}/);
+  assert.match(html,/grid-template-areas:"meta actions" "keys keys"/);
+});
