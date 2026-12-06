@@ -159,7 +159,8 @@ test('a random-only warning keeps the same layout space in sequence mode without
  const start=html.indexOf('class="launch-controls" role="group"');
  const end=html.indexOf('<aside class="audio-tools"',start);
  const section=html.slice(start,end);
- assert.match(section,/<\/section>\s*<\/div>\s*<p id="filter-warning"[^>]*role="status" hidden>/);
+ assert.match(section,/<\/section>\s*<\/div>\s*<p id="filter-warning"[^>]*aria-hidden="true" hidden>/);
+ assert.match(html,/<p id="filter-warning-status" class="sr-only" role="status" aria-atomic="true"><\/p>/);
  assert.match(html,/\.session-launch\[data-mode=sequential\]>\.filter-warning\{visibility:hidden\}/);
  assert.match(html,/warning\.hidden=!warning\.textContent;/);
  assert.doesNotMatch(html,/warning\.hidden=.*launchMode/);
