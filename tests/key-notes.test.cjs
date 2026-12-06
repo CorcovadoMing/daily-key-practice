@@ -64,6 +64,12 @@ test('all-notes modal lists only saved keys, edits inline, guards unsaved edits 
  a.equal(deep(modal,n=>n.textContent==='新增筆記'),undefined);
  let prevented=0;modal.events.cancel({preventDefault(){prevented++;}});
  a.equal(prevented,1);a.equal(store.get('major-0'),'Existing\nContent');
+ const warning=modal.children[2];
+ a.equal(warning.textContent,'請先儲存或取消編輯。');
+ draft.value='Existing\nContent';draft.events.input();
+ a.equal(warning.textContent,'');
+ modal.events.cancel({preventDefault(){prevented++;}});a.equal(prevented,1);
+ draft.value='Edited';draft.events.input();
  deep(modal,n=>n.textContent==='儲存筆記').events.click();
  a.equal(store.get('major-0'),'Edited');
  a.equal(deep(modal,n=>n.textContent==='D♭ 大調'),undefined);
@@ -77,6 +83,11 @@ test('all-notes modal lists only saved keys, edits inline, guards unsaved edits 
  a.equal(textarea.disabled,false);textarea.value='Added with select';textarea.events.input();
  a.equal(select.disabled,true);a.equal(store.has('major-1'),false);
  modal.events.cancel({preventDefault(){prevented++;}});a.equal(prevented,2);
+ a.equal(warning.textContent,'請先儲存或取消編輯。');
+ deep(modal,n=>n.textContent==='清空').events.click();
+ a.equal(textarea.value,'');a.equal(warning.textContent,'');a.equal(select.disabled,false);
+ a.equal(store.has('major-1'),false);
+ textarea.value='Added with select';textarea.events.input();
  deep(modal,n=>n.textContent==='儲存筆記').events.click();
  a.equal(store.get('major-1'),'Added with select');
  a.equal(list.children.filter(n=>n.className==='practice-note-summary').length,3);
