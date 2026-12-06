@@ -9,7 +9,7 @@ test('held filter, stale callbacks and reviewed metronome wiring stay pinned',()
   .replace('metronome-worklet.js?v=20261126-066','metronome-worklet.js?v=ab1')
   .replace('metronome-worklet.js?v=20261204-tempo-phase','metronome-worklet.js?v=20261127-accents1')
   .replace('volume / 100 * metroPeakLevel, nextBeat','volume / 100 * 0.65, nextBeat');
- a.equal(crypto.createHash('sha256').update(metro).digest('hex'),'3b15808ff81b3596b98825701ac477b1abfa378868c8f365d2b5875b3aa4b9b6');
+ a.equal(crypto.createHash('sha256').update(metro).digest('hex'),'ba2a8927f7c9d5ca48f1d9fad1452ac967017dfaf8d8ed0f581ed01777ac0790');
 });
 test('A4 calibration invalidates only a reading from a different reference',()=>{
  const input={value:'0442'},calls=[],c={lastTunerReading:{reference:442},tunerRunning:true,
@@ -25,4 +25,25 @@ test('A4 calibration invalidates only a reading from a different reference',()=>
  input.value='435';input.onchange();a.equal(input.value,435);a.equal(c.reference(),435);a.deepEqual(calls,['reset','reset','clear','listening']);
  c.tunerRunning=false;c.lastTunerReading=null;input.value='2';input.onchange();
  a.equal(input.value,430);a.deepEqual(calls,['reset','reset','clear','listening','reset']);
+});
+test('tempo edits keep the last committed speed when blank and only reconfigure on valid changes',()=>{
+ const number={value:'80'},range={value:'80'},calls=[];
+ const ctx={$:id=>id==='metro-bpm'?number:range,configureWorklet:()=>calls.push('configure'),metroUI:()=>calls.push('ui')};
+ const helper=html.slice(html.indexOf('  const normalizeMetroBpm'),html.indexOf('  const bpm ='));
+ const bind=html.slice(html.indexOf('  function commitMetroBpm'),html.indexOf("  $('metro-beats').onchange"));
+ vm.runInNewContext(helper+bind,ctx);
+ number.value='112';number.onchange();
+ a.deepEqual([number.value,range.value,calls.length],[112,112,2]);
+ number.value='';number.onchange();
+ a.deepEqual([number.value,range.value,calls.length],[112,112,2]);
+ number.value='1e';number.onchange();
+ a.deepEqual([number.value,range.value,calls.length],[112,112,2]);
+ number.value='129.6';number.onchange();
+ a.deepEqual([number.value,range.value,calls.length],[130,130,4]);
+ range.value='131';range.oninput();
+ a.deepEqual([number.value,range.value,calls.length],[131,131,6]);
+ number.value='999';number.onchange();
+ a.deepEqual([number.value,range.value,calls.length],[240,240,8]);
+ number.value='0';number.onchange();
+ a.deepEqual([number.value,range.value,calls.length],[30,30,10]);
 });
