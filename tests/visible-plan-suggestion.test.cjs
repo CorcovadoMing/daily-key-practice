@@ -1072,3 +1072,20 @@ test('all bracketed gaps are identified without calling a not-yet-matched prefix
  a.deepEqual(Array.from(gaps,s=>Number(s.match(/第 (\d+) 個譜位/)[1])),[3,4,5,6,7,8]);
  a.ok(gaps.every(s=>s.includes('有 2 輪未對上')));
 });
+
+test('experimental retests isolated ascending and descending bias without claiming a pattern',()=>{
+ const f=setup({});
+ const slot=(name,midi,direction)=>({name,midi,direction,octave:Math.floor(midi/12)-1});
+ const slots=[slot('E',52,'up'),slot('F',53,'up'),slot('A',57,'down'),slot('G',55,'down')];
+ const values=[19,0,-22,0], mixed=values.map(v=>-v);
+ const packet={slots,source:'unknown',reference:442,rounds:[{id:1,values}]};
+ const report=f.practiceAdviceReport(packet);
+ a.equal(report.issues.length,2);a.equal(report.drills.length,2);
+ a.match(report.drills[0],/^上行：.*E3/);a.match(report.drills[1],/^下行：.*A3/);
+ const opposed=f.practiceAdviceReport({...packet,rounds:[{id:1,values},{id:2,values:mixed}]});
+ a.equal(opposed.drills.length,2);a.ok(opposed.drills.every(t=>t.includes('先不要往單一方向調整')));
+ const duplicate=f.practiceAdviceReport({...packet,rounds:[{id:1,values},{id:1,values:mixed}]});
+ a.equal(duplicate.drills.length,0);
+ const quiet=f.practiceAdviceReport({...packet,rounds:[{id:1,values:[0,9,0,1]}]});
+ a.equal(quiet.drills.length,0);
+});
