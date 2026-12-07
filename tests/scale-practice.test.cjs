@@ -102,6 +102,17 @@ test('denied permission is visible and closes context',async()=>{
   assert.equal(f.resources.closes,1);
   assert.equal(f.track.stopCalls,0);
 });
+test('device failures give a retry path without mistaken permission advice',async()=>{
+ for(const [name,message] of [['NotReadableError',/檢查裝置是否接好/],['AbortError',/再按一次重試/],['NotFoundError',/找不到麥克風/]]){
+  const f=fixture();f.reject({name,message:'vendor string'});
+  await f.m.toggle(f.view);await new Promise(setImmediate);
+  assert.match(f.calls.at(-1)[1],message);assert.doesNotMatch(f.calls.at(-1)[1],/權限|vendor string/);
+  assert.equal(f.resources.closes,1);assert.equal(f.resources.prompts,1);
+  f.reject(null);const retry=f.m.toggle(f.view);f.grant();await retry;
+  assert.equal(f.calls.at(-1)[0],'listening');await f.m.toggle(f.view);
+  assert.equal(f.resources.prompts,2);assert.equal(f.track.stopCalls,1);
+ }
+});
 test('capture accepts the whole attempt, grades on stop and cleans every resource',async()=>{
   const f=fixture(), starting=f.m.toggle(f.view);
   f.grant();await starting;
