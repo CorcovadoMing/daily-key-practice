@@ -12,6 +12,7 @@ class Node{
  get textContent(){return this.text||'';}
 }
 const key=['C',0,'C D E F G A B'];
+const historicalDisplay=text=>text.replaceAll('這次觀察','上次觀察').replaceAll('這次量到','上次量到').replaceAll('本次量到','上次量到');
 const flatText=n=>[n.textContent,...n.children.map(flatText)].join(' ');
 const sections=f=>f.panel.find('scale-practice-coach-tip').children.filter(n=>n.className==='scale-practice-coach-phase');
 const phaseNames=f=>sections(f).map(n=>n.children[0].textContent);
@@ -57,7 +58,7 @@ test('actual start and stop deliver a repeatable static crossing suggestion with
  a.doesNotMatch(message,/445|實際換弦|因此|造成/);
  const restored=setup(cache);
  restored.setPlan(restored.fb.visiblePlan('major',key,{upMap:'{"43":{"s":0,"f":4}}'}));
- a.equal(restored.advise().replace('上次保留的建議 ',''),message);
+ a.equal(restored.advise().replace('上次保留的建議 ',''),historicalDisplay(message));
  a.equal(restored.network,0);
  a.equal(f.network,0);
 });
@@ -269,7 +270,7 @@ test('real manager shows timing from measured same-take tail alongside observati
  a.match(bow,/上行：C 弦上的 D.*後段偏高.*一弓長音.*後半仍維持速度/);
  a.doesNotMatch(bow,/先用調音器/);
  a.doesNotMatch(tip,/再拉一次|運弓造成|第 \d+ 音/);
- a.equal(setup(cache).advise().replace('上次保留的建議 ',''),tip);
+ a.equal(setup(cache).advise().replace('上次保留的建議 ',''),historicalDisplay(tip));
 });
 
 test('only deterministic distinct qualified slot/lap fragments report timing, and stable spans remain comparable',()=>{
@@ -394,7 +395,7 @@ test('actual recommendation cites only the rendered training recipe, at the very
  }
  a.doesNotMatch(current,/McDonagh|Katz/);
  a.equal(f.network,0);
- const reopened=setup(cache);a.equal(reopened.advise().replace('上次保留的建議 ',''),current.replace(' 兩音一弓 下次練法：一音一弓  ',' '));
+ const reopened=setup(cache);a.equal(reopened.advise().replace('上次保留的建議 ',''),historicalDisplay(current.replace(' 兩音一弓 下次練法：一音一弓  ',' ')));
  const k=latestKey(cache),recent=JSON.parse(cache[k]);
  a.equal(recent.advice.v,4);a.deepEqual(recent.advice.drillSources,[['spacing','connected','approach']]);
  recent.advice.drillSources=[['javascript:alert(1)','crossing']];
@@ -516,7 +517,7 @@ test('actual mixed D/E/F tracing keeps every observation in report and suggests 
  }
  a.equal(f.network,0);
  const restored=setup(cache).advise().replace('上次保留的建議 ','');
- a.equal(restored,text.replace('  兩音一弓 下次練法：一音一弓',''));
+ a.equal(restored,historicalDisplay(text.replace('  兩音一弓 下次練法：一音一弓','')));
  a.equal(sections(setup(cache)).flatMap(n=>n.children.filter(c=>c.tag==='ol').flatMap(c=>c.children)).length,5);
 });
 
@@ -849,7 +850,7 @@ test('opposite directions on one open string preserve both readings and suggest 
  a.match(shown,/下行：G 空弦的 G，反覆偏高/);
  a.match(shown,/讀數忽高忽低，先不要調弦/);
  a.equal((shown.match(/單獨慢拉 G 空弦/g)||[]).length,1);
- a.equal(setup(cache).advise().replace('上次保留的建議 ',''),shown);
+ a.equal(setup(cache).advise().replace('上次保留的建議 ',''),historicalDisplay(shown));
  a.equal(f.network,0);
 });
 
