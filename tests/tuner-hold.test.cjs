@@ -1,6 +1,6 @@
 const test=require('node:test'),a=require('node:assert/strict'),fs=require('fs'),vm=require('vm'),crypto=require('crypto'),html=fs.readFileSync('index.html','utf8');
 const code=html.split('// AUDIO_TOOLS_START')[1].split('// AUDIO_TOOLS_END')[0],sandbox={module:{exports:{}},Float32Array,Float64Array,Math,Number};vm.runInNewContext(code,sandbox);
-function fixture(){const bands=['low-red','low-yellow','center','high-yellow','high-red'].map(segment=>({dataset:{segment},classList:{toggle(k,on){this.active=on;}}})),elements={'tuner-panel':{dataset:{}},'tuner-cents':{setAttribute(k,v){this[k]=v}},'tuner-note':{},'tuner-needle':{style:{},dataset:{}},'tuner-meter':{dataset:{},querySelectorAll:()=>bands}},ctx={$:id=>elements[id],tunerVisual:sandbox.module.exports.tunerVisual};vm.runInNewContext(html.slice(html.indexOf('  let lastTunerReading ='),html.indexOf('  function sizeTools('))+';this.render=renderTuner;',ctx);return{elements,bands,render:ctx.render};}
+function fixture(){const bands=['low-red','low-yellow','center','high-yellow','high-red'].map(segment=>({dataset:{segment},classList:{toggle(k,on){this.active=on;}}})),elements={'tuner-panel':{dataset:{}},'tuner-cents':{getAttribute(k){return this[k]??null;},setAttribute(k,v){this[k]=v}},'tuner-note':{},'tuner-needle':{style:{},dataset:{}},'tuner-meter':{dataset:{},querySelectorAll:()=>bands}},ctx={$:id=>elements[id],tunerVisual:sandbox.module.exports.tunerVisual};vm.runInNewContext(html.slice(html.indexOf('  let lastTunerReading ='),html.indexOf('  function sizeTools('))+';this.render=renderTuner;',ctx);return{elements,bands,render:ctx.render};}
 test('silence holds exact note/cents/needle/band but is not live; stop clears; restart snaps',()=>{const{elements:e,bands,render}=fixture();render(null,true);a.equal(e['tuner-panel'].dataset.readingState,'empty');render({cents:17,name:'A4'});const before=JSON.stringify([e['tuner-note'].textContent,e['tuner-cents'].textContent,e['tuner-needle'].style.left,bands.map(b=>b.classList.active)]);for(let i=0;i<20;i++)render(null,true);a.equal(JSON.stringify([e['tuner-note'].textContent,e['tuner-cents'].textContent,e['tuner-needle'].style.left,bands.map(b=>b.classList.active)]),before);a.equal(e['tuner-panel'].dataset.readingState,'held');a.equal(e['tuner-meter'].dataset.active,'false');a.match(e['tuner-cents']['aria-label'],/上次/);render({cents:-23,name:'A3'});a.equal(e['tuner-panel'].dataset.readingState,'live');a.equal(e['tuner-needle'].style.transition,'none');render();render(null,true);a.equal(e['tuner-panel'].dataset.readingState,'empty');a.equal(e['tuner-note'].textContent,'—');a.equal(e['tuner-needle'].style.visibility,'hidden');});
 test('held filter, stale callbacks and reviewed metronome wiring stay pinned',()=>{
  a.match(html,/#tuner-panel\[data-reading-state="held"\] \.audio-meter-wrap\{filter:grayscale\(1\)\}/);
@@ -46,4 +46,25 @@ test('tempo edits keep the last committed speed when blank and only reconfigure 
  a.deepEqual([number.value,range.value,calls.length],[240,240,8]);
  number.value='0';number.onchange();
  a.deepEqual([number.value,range.value,calls.length],[30,30,10]);
+});
+
+
+test('identical readouts keep note and cents nodes, but held/live semantics still change',()=>{
+ const {elements:e,render}=fixture(),writes={note:0,cents:0,aria:0,state:0};
+ const prop=(o,key,q)=>{let x=o[key];Object.defineProperty(o,key,{get:()=>x,set:v=>{x=v;writes[q]++;}});};
+ const n=e['tuner-note'],c=e['tuner-cents'],p=e['tuner-panel'];
+ prop(n,'textContent','note');prop(c,'textContent','cents');prop(c,'aria-label','aria');prop(p.dataset,'readingState','state');
+ render({cents:5.01,name:'A3',reference:442});
+ for(let i=0;i<100;i++)render({cents:5.02,name:'A3',reference:442});
+ a.deepEqual(writes,{note:1,cents:1,aria:1,state:1});
+ render(null,true);for(let i=0;i<20;i++)render(null,true);
+ a.deepEqual(writes,{note:1,cents:1,aria:2,state:2});
+ a.match(c['aria-label'],/上次音分/);
+ render({cents:5.01,name:'A3',reference:442});
+ a.deepEqual(writes,{note:1,cents:1,aria:3,state:3});
+ render({cents:-8,name:'D3',reference:442});
+ a.deepEqual(writes,{note:2,cents:2,aria:3,state:3});
+ render();
+ a.deepEqual(writes,{note:3,cents:3,aria:3,state:4});
+ a.equal(n.textContent,'—');a.equal(c.textContent,'—');
 });
