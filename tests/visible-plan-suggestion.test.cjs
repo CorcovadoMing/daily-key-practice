@@ -430,7 +430,7 @@ test('opt-in only decorates the next same-string pair; one drill changes, links 
  button().events.click();
  const alt=flatText(body);
  a.equal(button().attrs['aria-pressed'],'true');
- a.match(alt,/先用調音器.*D 弦上的 F → G，只把這兩音放在同一弓裡.*前後各用半弓.*原譜弓法/);
+ a.match(alt,/先用調音器.*D 弦上的 F → G，只把這兩音放在同一弓裡.*先選一小段好控制的弓程.*各用這段的一半.*聲音有沒有斷開.*原譜弓法/);
  a.match(alt,/McDonagh：練習連弓/);
  a.doesNotMatch(alt,/Feuermann|Mantel|一音一弓、弓聲不斷/);
  a.deepEqual(phaseNames(f),['上行','運弓建議']);
