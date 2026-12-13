@@ -299,13 +299,26 @@ test('only deterministic distinct qualified slot/lap fragments report timing, an
 test('automatic advice compares a measured healthier next take to the prior issue, and does not overwrite the baseline on reread',async()=>{
  const cache={},f=setup(cache);
  await f.press();f.ready();f.play(f.target[0],24);await f.press();
- a.match(f.advise(),/C 空弦.*偏高/);a.doesNotMatch(f.advise(),/跟上次比較/);
+ a.match(f.advise(),/C 空弦.*偏高/);a.doesNotMatch(f.advise(),/與比較基準相比/);
  await f.press();f.ready();f.play(f.target[0],2);await f.press();
  const changed=f.advise();
- a.match(changed,/跟上次比較.*上行：C 弦上的 C.*這次有改善/);
+ a.match(changed,/與比較基準相比.*上行：C 弦上的 C.*這次有改善/);
+ a.match(changed,/比較基準：24 音分（1 輪有效讀數）.*這次：2 音分（1 輪有效讀數）/);
+ a.doesNotMatch(changed,/弓法.*改善|音色.*改善/);
  a.equal(f.advise(),changed);
  const reopened=setup(cache);
- a.doesNotMatch(reopened.advise(),/跟上次比較/); // no reconstructed baseline from a draft
+ a.doesNotMatch(reopened.advise(),/與比較基準相比/); // no reconstructed baseline from a draft
+});
+
+test('comparison never renders numerical proof for incompatible settings or missing target',async()=>{
+ for(const scenario of ['reference','route','missing']){
+  const f=setup({});
+  await f.press();f.ready();f.play(f.target[0],24);await f.press();
+  if(scenario==='reference')f.setA4(442);
+  if(scenario==='route')f.setPlan(f.fb.visiblePlan('major',key,{upMap:'{"43":{"s":0,"f":4}}'}));
+  await f.press();f.ready();f.play(f.target[scenario==='missing'?1:0],scenario==='missing'?24:2);await f.press();
+  a.doesNotMatch(f.advise(),/與比較基準相比|輪有效讀數/);
+ }
 });
 
 test('real restored legacy report replaces the reported stale copy with the written downward pair and preparation note',async()=>{
