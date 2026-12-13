@@ -113,6 +113,9 @@ async function noteCheck(p, width, errors){
    await cards.first().locator('.student-note-button').click();
    await checkNoteClear(p.locator('.student-note-dialog:not(.practice-notes-overview)'));
    await p.locator('.student-note-dialog:not(.practice-notes-overview)').waitFor({state:'detached'});
+   await p.evaluate(()=>{
+     for(let i=0;i<10;i++)localStorage.setItem('daily-key-practice:experimental:key-note:minor-'+i,'這是一則測試用練習筆記。\n'.repeat(5));
+   });
    await statsNotes.click();
    const overview=p.locator('.practice-notes-overview');
    assert.ok((await overview.innerText()).includes('既有 C 練習'));
@@ -124,8 +127,22 @@ async function noteCheck(p, width, errors){
    await checkNoteClear(overview);
    assert.equal(await editC.evaluate(e=>e===document.activeElement),true);
    await p.keyboard.press('Enter');
-   assert.equal(await overview.locator('textarea').evaluate(e=>e===document.activeElement),true);
+   const editedNote=overview.locator('textarea');
+   assert.equal(await editedNote.evaluate(e=>e===document.activeElement),true);
+   await editedNote.fill('未儲存的測試草稿');
+   await p.keyboard.press('Escape');
+   const dismissNotice=overview.locator('.note-overview-dismiss');
+   assert.equal(await dismissNotice.textContent(),'請先儲存或取消編輯。');
+   assert.equal(await dismissNotice.evaluate(n=>{
+     const rect=n.getBoundingClientRect(),dialog=n.closest('dialog').getBoundingClientRect(),field=n.previousElementSibling;
+     return field===document.activeElement&&rect.top>=Math.max(0,dialog.top)-1&&rect.bottom<=Math.min(innerHeight,dialog.bottom)+1;
+   }),true,'A long note list must not place the warning outside the visible dialog.');
+   assert.equal(await editedNote.inputValue(),'未儲存的測試草稿');
    await overview.getByRole('button',{name:'取消',exact:true}).click();
+   await p.evaluate(()=>{
+     for(let i=0;i<10;i++)localStorage.removeItem('daily-key-practice:experimental:key-note:minor-'+i);
+   });
+   await close.click(); await overview.waitFor({state:'detached'}); await statsNotes.click();
    await overview.getByRole('button',{name:'新增筆記',exact:true}).click();
    const picker=overview.getByRole('combobox',{name:'調性'}),textarea=overview.getByRole('textbox',{name:'練習筆記內容'});
    assert.equal(await overview.locator('input[type=search]').count(),0);
