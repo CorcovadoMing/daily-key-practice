@@ -64,7 +64,7 @@ test('all-notes modal lists only saved keys, edits inline, guards unsaved edits 
  a.equal(deep(modal,n=>n.textContent==='新增筆記'),undefined);
  let prevented=0;modal.events.cancel({preventDefault(){prevented++;}});
  a.equal(prevented,1);a.equal(store.get('major-0'),'Existing\nContent');
- const warning=modal.children[2];
+ const warning=deep(modal,n=>n.className==='note-overview-dismiss');
  a.equal(warning.textContent,'請先儲存或取消編輯。');
  draft.value='Existing\nContent';draft.events.input();
  a.equal(warning.textContent,'');
