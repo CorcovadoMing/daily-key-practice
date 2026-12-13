@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#f7f6f2">
-  <meta name="site-version" content="20261213-194-experimental">
+  <meta name="site-version" content="20261213-195-experimental">
   <meta name="description" content="大提琴每日 24 調練習：12 個大調與 12 個古典旋律小調，上行升六、七級，下行恢復自然小調，支援課堂同步。">
   <title>弓弦的每日音階練習｜大提琴 24 調音階練習</title>
   <script>
@@ -1846,7 +1846,7 @@
         </div>
     </details>
   </main>
-  <footer class="container"><small class="local-audio-note">聲音與音準分析只在本機處理，不會上傳。</small><a class="footer-feedback" href="https://docs.google.com/forms/d/e/1FAIpQLSf2u4NBtitR1g2aFGlrPtaUv4qovDPYnUWk9lPy1XW8KdGshg/viewform" referrerpolicy="no-referrer">匿名意見回饋（不需登入）</a><span class="site-version" aria-label="網站版本">20261213-194-experimental · <a href="../" aria-label="返回正式版 Stable" style="color:inherit;text-decoration:underline;text-underline-offset:3px">Stable</a></span></footer>
+  <footer class="container"><small class="local-audio-note">聲音與音準分析只在本機處理，不會上傳。</small><a class="footer-feedback" href="https://docs.google.com/forms/d/e/1FAIpQLSf2u4NBtitR1g2aFGlrPtaUv4qovDPYnUWk9lPy1XW8KdGshg/viewform" referrerpolicy="no-referrer">匿名意見回饋（不需登入）</a><span class="site-version" aria-label="網站版本">20261213-195-experimental · <a href="../" aria-label="返回正式版 Stable" style="color:inherit;text-decoration:underline;text-underline-offset:3px">Stable</a></span></footer>
   <nav id="floating-practice-nav" class="practice-float" aria-label="練習清單快速跳轉" hidden>
     <span class="practice-float-title">練習清單</span>
     <div class="practice-float-list" id="floating-practice-list"></div>
@@ -5177,19 +5177,28 @@ function packFullTrace(trace, {countPrompt, budget=3000, encoder, unbounded=fals
       cumulative=initial.ok&&initial.exists?initial.bins:null;
       const stored=historyApi.loadKeyDraft(storage,historyKey,target.length);
       if(stored.ok&&stored.exists){newestDraft=stored.draft;ownerToken=newestDraft.id;saveAccumulated(newestDraft);}
+      clear.setAttribute('aria-expanded','false');
       const closeClear=(focus=false)=>{
         clearConfirm.hidden=clearCancel.hidden=true;
+        clear.setAttribute('aria-expanded','false');
         if(focus&&!clear.hidden)clear.focus?.();
       };
+      const cancelClear=()=>{historyStatus.textContent='';closeClear(true);};
       clear.addEventListener('click',()=>{
         if(phase!=='idle')return;
+        if(!clearConfirm.hidden){cancelClear();return;}
         clearConfirm.hidden=clearCancel.hidden=false;
+        clear.setAttribute('aria-expanded','true');
         historyStatus.textContent='只清空這個調的'+name+'音準，不影響練習筆記或完成紀錄。';
-        clearConfirm.focus?.();
+        clearCancel.focus?.();
       });
-      clearCancel.addEventListener('click',()=>{historyStatus.textContent='';closeClear(true);});
+      clearCancel.addEventListener('click',cancelClear);
+      historyButtons.addEventListener('keydown',event=>{
+        if(event.key!=='Escape'||event.defaultPrevented||clearConfirm.hidden)return;
+        event.preventDefault();event.stopPropagation();cancelClear();
+      });
       clearConfirm.addEventListener('click',()=>{
-        if(phase!=='idle')return;
+        if(phase!=='idle'||clearConfirm.hidden)return;
         const cleared=historyApi.clear(storage,historyKey,target.length,{includeDraft:true});
         if(!cleared.ok){historyStatus.textContent='有部分音準紀錄未能清空，請再試一次。';return;}
         const comparisonCleared=globalThis.CelloPracticeProgress?.create(storage)?.clear?.(progressScope);
