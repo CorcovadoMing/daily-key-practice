@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#f7f6f2">
-  <meta name="site-version" content="20261214-200-experimental">
+  <meta name="site-version" content="20261214-201-experimental">
   <meta name="description" content="大提琴每日 24 調練習：12 個大調與 12 個古典旋律小調，上行升六、七級，下行恢復自然小調，支援課堂同步。">
   <title>弓弦的每日音階練習｜大提琴 24 調音階練習</title>
   <script>
@@ -1847,7 +1847,7 @@
         </div>
     </details>
   </main>
-  <footer class="container"><small class="local-audio-note">聲音與音準分析只在本機處理，不會上傳。</small><a class="footer-feedback" href="https://docs.google.com/forms/d/e/1FAIpQLSf2u4NBtitR1g2aFGlrPtaUv4qovDPYnUWk9lPy1XW8KdGshg/viewform" referrerpolicy="no-referrer">匿名意見回饋（不需登入）</a><span class="site-version" aria-label="網站版本">20261214-200-experimental · <a href="../" aria-label="返回正式版 Stable" style="color:inherit;text-decoration:underline;text-underline-offset:3px">Stable</a></span></footer>
+  <footer class="container"><small class="local-audio-note">聲音與音準分析只在本機處理，不會上傳。</small><a class="footer-feedback" href="https://docs.google.com/forms/d/e/1FAIpQLSf2u4NBtitR1g2aFGlrPtaUv4qovDPYnUWk9lPy1XW8KdGshg/viewform" referrerpolicy="no-referrer">匿名意見回饋（不需登入）</a><span class="site-version" aria-label="網站版本">20261214-201-experimental · <a href="../" aria-label="返回正式版 Stable" style="color:inherit;text-decoration:underline;text-underline-offset:3px">Stable</a></span></footer>
   <nav id="floating-practice-nav" class="practice-float" aria-label="練習清單快速跳轉" hidden>
     <span class="practice-float-title">練習清單</span>
     <div class="practice-float-list" id="floating-practice-list"></div>
@@ -3312,6 +3312,7 @@ function packFullTrace(trace, {countPrompt, budget=3000, encoder, unbounded=fals
     slur:{title:'Ailbhe McDonagh：練習連弓',url:'https://www.ailbhemcdonagh.com/teaching/cello-intermediate/21-practising-bow-slurs',reason:'只把這兩音放在同一弓內，換指時弓仍平順往前。'},
     connected:{title:'Emanuel Feuermann：音階的音與音要連接',url:'https://www.cellobello.org/wp-content/uploads/2019/10/CelloLegacy_Feuermann.pdf#page=10',reason:'慢拉相鄰兩音或三音，換弓時讓弓聲連起來。'},
     crossing:{title:'Ailbhe McDonagh：換弦基礎',url:'https://www.ailbhemcdonagh.com/cello-basics-17-string-crossings.html',reason:'慢速感受各弦的弓高，平順換到下一弦。'},
+    skipCrossing:{title:'George Neikrug：跨過中間的弦',url:'https://cellobello.org/cello-blog/interviews/a-conversation-with-george-neikrug/',reason:'跨過不相鄰的弦時，先感受弓臂移動的路徑，再聽中間的弦有沒有被帶響。'},
     approach:{title:'Gerhard Mantel：練習時把前音加回來',url:'https://cellobello.org/cello-blog/interviews/conversation-with-gerhard-mantel/',reason:'練完兩音，再把前面的譜音接回來。'},
     spacing:{title:'Seattle Public Schools：大提琴指距與音準',url:'https://www.seattleschools.org/wp-content/uploads/2021/07/EIM-Cello-4-5-Finger-Placement-and-Intonation.pdf',reason:'用耳朵核對同弦手指的落點與音程。'},
     shift:{title:'Paul Katz：放慢並準備換把',url:'https://cellobello.org/cello-lessons/practicing/shifting-watch-the-speed-limit-2/',reason:'放慢準備手的移動，聽清楚到達音。'},
@@ -3342,6 +3343,15 @@ function packFullTrace(trace, {countPrompt, budget=3000, encoder, unbounded=fals
       label=from.string+' 弦上的 '+before+' → '+(same?'':to.string+' 弦上的 ')+here;
       let cue='';
       if(!same){
+        const low='CGDA'.indexOf(from.string),high='CGDA'.indexOf(to.string);
+        const middle='CGDA'.slice(Math.min(low,high)+1,Math.max(low,high)).split('').join('、');
+        if(middle){
+          const connected=sources.indexOf('connected');if(connected>=0)sources.splice(connected,1);
+          sources.push('skipCrossing');
+          return openTuner+(restored?'照目前指板試練：':'照這次指板：')+
+            '先用空弦慢練 '+from.string+' → '+to.string+'；前一弦先收好，到下一弦再起音，聽中間的 '+middle+' 弦有沒有被帶響。'+
+            '再慢拉 '+label+'。'+(addLeadIn?more:'')+'接回時照原譜弓法。';
+        }
         sources.push('crossing');
         cue='前音收尾時放慢，換弓時平順到 '+to.string+' 弦的高度';
         if(stopped(to))cue+='，在換弦前就準備好 '+to.finger+' 指';
