@@ -55,6 +55,7 @@ test('actual start and stop deliver a repeatable static crossing suggestion with
  a.ok(f.view.element.children.indexOf(f.view.element.find('scale-pitch-chart'))<f.view.element.children.indexOf(f.panel));
  const message=f.advise();
  a.match(message,/上行：G 空弦.*反覆偏低.*可以這樣練.*調音器.*A4 443 Hz.*偏低.*C 弦上的 F → G 弦上的 G.*下一弦的高度/);
+ a.match(message,/分弓慢拉.*下一弦的高度。回到原譜時，照原弓法重拉/);
  a.doesNotMatch(message,/445|實際換弦|因此|造成/);
  const restored=setup(cache);
  restored.setPlan(restored.fb.visiblePlan('major',key,{upMap:'{"43":{"s":0,"f":4}}'}));
@@ -215,9 +216,11 @@ test('confirmed sharp/flat open notes outrank larger neighboring drift, handle o
  const sharp=advice({3:0,4:19,5:-48});
  a.match(sharp.observation,/G 空弦.*這次量到偏高/);
  a.match(sharp.action,/先用調音器，沿用 A4 443 Hz.*若調音器也持續顯示偏高.*C 弦上的 F → G 弦上的 G.*下一弦的高度/);
+ a.match(sharp.action,/分弓慢拉 C 弦上的 F → G 弦上的 G.*下一弦的高度。回到原譜時，照原弓法重拉/);
+ a.doesNotMatch(sharp.action,/按原譜慢拉.*一音一弓|斷奏/);
  const flat=advice({4:-23,5:34});
  a.match(flat.action,/G 空弦.*持續顯示偏低.*G 弦上的 G → A/);
- a.doesNotMatch(flat.action,/指落點|調整手指|琴橋/);
+ a.doesNotMatch(flat.action,/指落點|調整手指|琴橋|分弓慢拉|照原弓法重拉/);
  const outboundCrossing=advice({4:-25,5:0},f.startPlan.slots.map((s,i)=>i===5?{...s,plan:{...s.plan,string:'C'}}:s));
  a.match(outboundCrossing.action,/先用調音器.*G 弦上的 G → C 弦上的 A.*下一弦的高度/);
  const lone=advice({4:-22});
