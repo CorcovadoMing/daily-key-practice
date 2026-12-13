@@ -215,6 +215,10 @@ async function redrawCheck(page,mode){
 async function checkCompletion(page,reduced){
   const card=page.locator('.key-card[data-key-id="major-0"]');
   const button=card.locator('.key-complete'),glyph=button.locator('.completion-glyph');
+  const announcement=page.locator('#progress-announcement');
+  assert.equal(await announcement.getAttribute('role'),'status');
+  assert.equal(await announcement.getAttribute('aria-atomic'),'true');
+  assert.equal(await announcement.textContent(),'');
   const rect=()=>card.evaluate(e=>{const p=e.getBoundingClientRect();return [p.x,p.width,p.height];});
   const animations=()=>button.evaluate(b=>b.getAnimations({subtree:true}).map(a=>a.animationName).filter(x=>x?.startsWith('completion-')).sort());
   assert.equal(await button.getAttribute('aria-pressed'),'false');
@@ -227,9 +231,12 @@ async function checkCompletion(page,reduced){
   assert.equal(await glyph.evaluate(e=>getComputedStyle(e).visibility),'visible');
   assert.deepEqual(await animations(),reduced?[]:['completion-circle','completion-stroke']);
   assert.deepEqual(await rect(),initial,'completion must not move or resize its card');
+  assert.equal(await announcement.textContent(),'已完成 1 調，共 2 調。');
+  assert.equal(await button.evaluate(e=>e===document.activeElement),true);
   await button.press('Space');
   assert.equal(await button.getAttribute('aria-pressed'),'false');
   assert.deepEqual(await animations(),[]);
+  assert.equal(await announcement.textContent(),'已完成 0 調，共 2 調。');
   assert.equal(await glyph.evaluate(e=>getComputedStyle(e).visibility),'hidden');
   await button.press('Space');
   assert.deepEqual(await animations(),reduced?[]:['completion-circle','completion-stroke']);
@@ -240,6 +247,15 @@ async function checkCompletion(page,reduced){
   assert.equal(await button.getAttribute('aria-pressed'),'true');
   assert.equal(await glyph.evaluate(e=>getComputedStyle(e).visibility),'visible');
   assert.deepEqual(await animations(),[],'restoring an already-complete key does not replay the effect');
+  assert.equal(await announcement.textContent(),'','reloading does not announce stored progress');
+  const final=page.locator('.key-card[data-key-id="minor-0"] .key-complete');
+  await final.press('Enter');
+  assert.equal(await page.locator('#progress-text').textContent(),'2／2');
+  assert.equal(await announcement.textContent(),'','completion toast is the only final announcement');
+  assert.match(await page.locator('#toast.active').textContent(),/調性全部練完/);
+  await final.press('Enter');
+  assert.equal(await announcement.textContent(),'已完成 1 調，共 2 調。');
+
 }
 async function adviceOrderCheck(page){
  const root=page.locator('#advice-test-cards');
