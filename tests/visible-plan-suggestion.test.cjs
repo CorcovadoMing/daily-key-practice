@@ -1106,3 +1106,25 @@ test('experimental retests isolated ascending and descending bias without claimi
  const quiet=f.practiceAdviceReport({...packet,rounds:[{id:1,values:[0,9,0,1]}]});
  a.equal(quiet.drills.length,0);
 });
+
+test('isolated-note and restored drills distinguish confirmed skipped strings without assuming a bowing',()=>{
+ const f=setup({}), slots=f.startPlan.slots;
+ const compare=(from,to)=>slots.map((s,i)=>i===10?{...s,plan:{...s.plan,reviewed:true,string:from}}:i===11?{...s,plan:{...s.plan,reviewed:true,string:to}}:s);
+ const values=slots.map((_,i)=>i===11?-26:null);
+ for(const [from,to,between] of [['C','D','G'],['D','C','G'],['C','A','G、D'],['A','C','G、D']]){
+  const currentPlan={...f.startPlan,slots:compare(from,to)};
+  const saved=f.planSuggestion({restored:true,slots:f.target,values,currentPlan});
+  a.match(saved.action,new RegExp('先用空弦慢練 '+from+' → '+to+'.*中間的 '+between+' 弦'));
+  a.match(saved.action,/照原譜弓法/);
+  a.doesNotMatch(saved.action,/中間不斷聲|聽到你/);
+  a.doesNotMatch(saved.observation,/換弦|弓法/);
+  const fresh=f.planSuggestion({...currentPlan,rounds:[{id:1,values},{id:2,values}]});
+  a.match(fresh.action,new RegExp('中間的 '+between+' 弦'));
+  a.ok(fresh.sources.includes('skipCrossing'));a.ok(!fresh.sources.includes('connected'));
+ }
+ const restored=fp=>f.planSuggestion({restored:true,slots:f.target,values,currentPlan:fp});
+ const adjacent=restored({...f.startPlan,slots:compare('G','D')});
+ a.match(adjacent.action,/換弓時平順到 D 弦/);a.doesNotMatch(adjacent.action,/中間的/);
+ const missing=restored({...f.startPlan,slots:compare('C','D').map((s,i)=>i===10?{...s,plan:{...s.plan,reviewed:false}}:s)});
+ a.doesNotMatch(missing.action,/中間的|跨弦|C 弦上的/);
+});
