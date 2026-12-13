@@ -620,6 +620,7 @@ async function visualViewportSettingsCheck(browser,base,width,dark){
  try{
   browser=await chromium.launch({headless:true,args:['--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream'],...(process.env.CHROMIUM?{executablePath:process.env.CHROMIUM}:{})});
   await require('./scale-history-browser.cjs')(browser,base);
+  await require('./note-overview-quota-browser.cjs')(browser,base);
   for(const [width,dark] of viewports)await visualViewportSettingsCheck(browser,base,width,dark);
   for(const [width,dark] of viewports){
    for(const [kind,resume] of [['layout',false],['layout',true],['notes',true]]){
