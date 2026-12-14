@@ -31,7 +31,8 @@ test('UI icons are inline, rounded and native selects are retained',()=>{
 test('practice completion circles remain hollow and use accessible contrasting state colors',()=>{
  assert.match(html,/\.check-circle,\.practice-jump \.quick-check\{[^}]*background:transparent/);
  assert.match(html,/\.key-complete\[aria-pressed=true\] \.check-circle,\.practice-jump\.is-done \.quick-check\{[^}]*color:var\(--completion-green/);
- assert.match(html,/mark\.textContent=done\.has\(id\)\?'✓':''/);
+ assert.match(html,/tick=finished\?'✓':''/);
+ assert.match(html,/mark\.textContent=tick/);
  assert.doesNotMatch(html,/\.check-circle,\.progress-fill/);
  const lum=hex=>{
   const [r,g,b]=hex.match(/../g).map(s=>parseInt(s,16)/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4);
