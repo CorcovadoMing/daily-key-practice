@@ -977,6 +977,24 @@ test('adjacent reviewed crossing separates the preparatory drill from the chosen
  }
 });
 
+test('measured nonadjacent crossing cites the specific exercise without adding adjacent or unverified guidance',()=>{
+ const f=setup({}),base=f.startPlan,marks=base.slots.map((_,i)=>i===10?0:i===11?-27:null);
+ const rounds=[{id:1,values:marks},{id:2,values:marks}];
+ const adjust=(from,to,reviewed=true)=>({...base,slots:base.slots.map((s,i)=>i===10?{...s,plan:{...s.plan,string:from,reviewed}}:i===11?{...s,plan:{...s.plan,string:to,reviewed:true}}:s),rounds});
+ const savedPlan=f.fb.visiblePlan('major',key,{upMap:'{"53":{"s":0,"f":3},"55":{"s":2,"f":3}}'});
+ a.deepEqual(Array.from(savedPlan.slots.slice(10,12),x=>[x.plan.string,x.plan.source]),[['C','confirmed-edit'],['D','confirmed-edit']]);
+ const report=f.practiceAdviceReport({...savedPlan,rounds});
+ const slot=report.drills.findIndex(x=>x.includes('中間的 G 弦'));
+ a.ok(slot>=0);a.ok(report.drillSources[slot].includes('skipCrossing'));
+ a.ok(!report.drillSources[slot].includes('crossing'));
+ a.match(report.drills[slot],/接回原譜弓法/);
+ a.doesNotMatch(report.drills[slot],/若這兩音原本連弓/);
+ a.ok(!f.practiceAdviceReport(adjust('G','D')).drillSources.some(x=>x.includes('skipCrossing')));
+ a.ok(!f.practiceAdviceReport(adjust('C','D',false)).drillSources.some(x=>x.includes('skipCrossing')));
+ const notes=f.advise();
+ a.doesNotMatch(notes,/跨過中間的弦/);
+});
+
 test('a completed adjacent crossing drill keeps its cello teacher reference after reopen',async()=>{
  const cache={},f=setup(cache),plan=f.fb.visiblePlan('major',key,{upMap:'{"55":{"s":1,"f":3}}'});
  f.setPlan(plan);
